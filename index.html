@@ -966,7 +966,6 @@ function bindSeek(a,seek,cur,dur,onProg){
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.hidden)dlg.hidden=true});
 })();
 document.querySelectorAll('input[type=range]').forEach(paint);
-if(IS_ANDROID){['k-addf','b-addf'].forEach(id=>{const b=$(id);if(b)b.hidden=true});['k-add','b-add'].forEach(id=>{const b=$(id);if(b)b.textContent='+ Musik hinzufügen'})}
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(_){}}
 (function(){
   const tr=$('m-track'),cv=document.createElement('canvas');cv.className='m-meter';cv.setAttribute('aria-hidden','true');tr.insertBefore(cv,tr.firstChild);
