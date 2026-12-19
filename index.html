@@ -242,6 +242,10 @@ input[type=range]:focus-visible{outline-offset:0}
 .mkg.sel b{background:#ffb454;color:#0b1620}
 .mkg.drag b{top:38px}
 .mkg i{position:absolute;left:50%;top:4px;transform:translateX(-50%);font-style:normal;font-size:12px;font-weight:700;background:var(--surface);border-radius:4px;padding:0 4px;white-space:nowrap;color:var(--ink)}
+.srch{display:flex;gap:8px;align-items:center}
+.srch input{flex:1;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 12px;font-size:18px;font-family:inherit;-webkit-user-select:text;user-select:text}
+.srch input::-webkit-search-cancel-button,.srch input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.srch input:focus{outline:2px solid var(--acc);outline-offset:0}
 .mkrw{display:flex;gap:8px;align-items:center}
 .mkrw .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--kuer);color:var(--on-acc);display:flex;align-items:center;justify-content:center;font-weight:700}
 .mkrw input{min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font-size:18px;font-family:inherit;-webkit-user-select:text;user-select:text;min-width:0}
@@ -389,9 +393,10 @@ input[type=range]:focus-visible{outline-offset:0}
     <button class="btn small on" id="b-rep" aria-pressed="true">Wiederholen: an</button>
     <div class="vol" style="flex:1 1 100%;min-width:0"><label for="b-vol">Lautstärke</label><input type="range" id="b-vol" min="0" max="1" step="0.01" value="1"></div>
   </div>
+  <div class="srch" id="b-srch" hidden><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Suchen: Titel, Interpret oder Ordner …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button></div>
   <div class="vhead" id="b-vhead" hidden>
     <button class="btn small" id="b-back" type="button">← Ordner</button>
-    <strong id="b-vname"></strong><span class="count" id="b-vcount"></span>
+    <strong id="b-vname"></strong><span class="count" id="b-vcount"></span><button class="btn small main" id="b-qplay" type="button" hidden style="margin-left:auto">▶ Alle Treffer</button>
   </div>
   <div class="tiles" id="b-tiles" aria-label="Musikordner"></div>
   <ul class="list" id="b-list" aria-label="Begleitmusik Liste" hidden></ul>
@@ -866,7 +871,10 @@ function bindSeek(a,seek,cur,dur,onProg){
   let view=null,qScope='*';
   const dirOf=t=>{const i=t.rel.lastIndexOf('/');return i<0?'':t.rel.slice(0,i)};
   const labelOf=k=>k==='*'?'Alle Stücke':(k?k.split('/').pop():'Einzeldateien');
-  const inScope=(t,sc)=>sc==='*'||dirOf(t)===sc;
+  const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const matchQ=(t,qq)=>{const w=norm(qq).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=norm(t.name+' '+t.rel);return w.every(x=>h.includes(x))};
+  const inScope=(t,sc)=>sc==='*'||(sc&&sc[0]==='?'?matchQ(t,sc.slice(1)):dirOf(t)===sc);
+  let q='';const cv=()=>q?'?'+q:view;
   const queue=()=>B.tracks.filter(t=>inScope(t,qScope));
   const cnt=n=>n+(n===1?' Stück':' Stücke');
   function setScope(sc){if(qScope!==sc){qScope=sc;played=new Set();hist=[]}}
@@ -893,15 +901,17 @@ function bindSeek(a,seek,cur,dur,onProg){
     $('b-rep').textContent='Wiederholen: '+(repeat?'an':'aus');$('b-rep').classList.toggle('on',repeat);$('b-rep').setAttribute('aria-pressed',repeat);
     if(view!==null&&view!=='*'&&!B.tracks.some(x=>dirOf(x)===view))view=null;
     if(view==='*'&&!has)view=null;
-    tiles.hidden=view!==null;vhead.hidden=view===null;ul.hidden=view===null;
-    if(view===null)renderTiles();
+    const sv=cv(),srch=!!q;$('b-srch').hidden=!has;$('b-qx').hidden=!q;$('b-qplay').hidden=!srch;$('b-back').textContent=srch?'← Zurück':'← Ordner';
+    tiles.hidden=sv!==null;vhead.hidden=sv===null;ul.hidden=sv===null;
+    if(sv===null)renderTiles();
     else{
-      const items=B.tracks.filter(x=>inScope(x,view));
-      $('b-vname').textContent=labelOf(view);$('b-vcount').textContent=cnt(items.length);
+      const items=B.tracks.filter(x=>inScope(x,sv));
+      $('b-vname').textContent=srch?'Suche: '+q:labelOf(view);$('b-vcount').textContent=cnt(items.length);$('b-qplay').disabled=!items.length;
       renderList(kind,ul,{items,isSel:x=>x.id===curId,isCur:x=>x.id===curId&&run,
-        onPick:x=>{setScope(view);go(x.id)},
+        onPick:x=>{setScope(cv());go(x.id)},
         onRemove:x=>{if(x.id===curId)stop();hist=hist.filter(i=>i!==x.id);played.delete(x.id);URL.revokeObjectURL(x.url);B.tracks=B.tracks.filter(y=>y!==x);save(kind);ui()}});
     }
+    if(srch&&!B.tracks.some(x=>inScope(x,sv))){const e=ul.querySelector('.empty');if(e)e.textContent='Keine Treffer für „'+q+'“.'}
     $('b-count').textContent=has?cnt(B.tracks.length):'';
     const row=ul.querySelector('.row.sel');if(row&&run)row.scrollIntoView({block:'nearest'});
   }
@@ -926,7 +936,11 @@ function bindSeek(a,seek,cur,dur,onProg){
     keys.forEach(k=>add(k,g.get(k).length,!!cur&&qScope===k));
   }
   function startQueue(){const q=queue();if(!q.length)return;go(shuffle?rand(q).id:q[0].id)}
-  $('b-back').onclick=()=>{view=null;ui()};
+  $('b-back').onclick=()=>{if(q){q='';$('b-q').value=''}else view=null;ui()};
+  let qT=null;$('b-q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{q=e.target.value.trim();ui()},200)});
+  $('b-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur()}});
+  $('b-qx').onclick=()=>{q='';$('b-q').value='';ui()};
+  $('b-qplay').onclick=()=>{manual();setScope(cv());startQueue()};
   function go(id,fromHist){
     manual();
     const t=B.tracks.find(x=>x.id===id);if(!t)return;
@@ -956,7 +970,7 @@ function bindSeek(a,seek,cur,dur,onProg){
     if(running()){a.pause();ui();return}
     if(curId!==null){a.play().catch(()=>{});ui();return}
     if(!B.tracks.length)return;
-    setScope(view===null?'*':view);startQueue();
+    setScope(cv()===null?'*':cv());startQueue();
   };
   bNext.onclick=()=>{manual();next()};bPrev.onclick=()=>{manual();prev()};bStop.onclick=stop;
   $('b-shuf').onclick=()=>{shuffle=!shuffle;played=new Set(curId!==null?[curId]:[]);ui()};
@@ -971,7 +985,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   function fire(){
     cancelResume();byKuer=false;
     if(curId!==null&&a.paused){a.play().catch(()=>{})}
-    else if(curId===null&&B.tracks.length){setScope(view===null?'*':view);startQueue()}
+    else if(curId===null&&B.tracks.length){setScope(cv()===null?'*':cv());startQueue()}
     ui();
   }
   window.beglCancelResume=cancelResume;
