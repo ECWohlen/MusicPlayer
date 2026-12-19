@@ -435,6 +435,7 @@ function toast(msg,ms){let t=document.getElementById('toast');if(!t){t=document.
   t.textContent=msg;t.style.display='block';clearTimeout(t._t);if(ms!==0)t._t=setTimeout(()=>{t.style.display='none'},ms||3500)}
 const skey=t=>t.rel+'|'+t.file.size;
 const saving={kuer:Promise.resolve(),begl:Promise.resolve()};
+async function storInfo(){try{const e=await navigator.storage.estimate();const g=x=>(x/1073741824).toFixed(1).replace('.',',')+' GB';return ' · Speicher '+g(e.usage)+' belegt, '+g(e.quota-e.usage)+' frei'}catch(_){return ''}}
 function save(kind){
   if(!db)return;
   saving[kind]=saving[kind].then(async()=>{
@@ -452,8 +453,8 @@ function save(kind){
         if(add.length>12)toast('Speichere im Gerät … '+Math.min(add.length,i+BATCH)+' / '+add.length,0);
         await new Promise(r=>setTimeout(r,0));
       }
-      if(add.length>12)toast('Gespeichert ✓ ('+tracks.length+' Stücke)');
-    }catch(e){toast('Speichern fehlgeschlagen (Gerät voll?). Die Stücke bleiben nur bis zum Schliessen der App.',9000)}
+      if(add.length>12)toast('Gespeichert ✓ ('+tracks.length+' Stücke'+(await storInfo())+')',6000);
+    }catch(e){toast('Speichern fehlgeschlagen (Gerät voll?)'+(await storInfo())+'. Die Stücke bleiben nur bis zum Schliessen der App.',10000)}
   });
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(_){}
 }
@@ -480,6 +481,7 @@ async function collect(dt){
 const COL=new Intl.Collator('de',{numeric:true});
 const IS_ANDROID=/Android/i.test(navigator.userAgent||'');
 function addFiles(kind,files){
+  if(files&&files.length>50)toast(files.length+' Dateien werden gelesen …',2500);
   const list=P[kind].tracks;
   const have=new Set(list.map(t=>t.rel+'|'+t.file.size));
   const fresh=[...files].filter(f=>AUD.test(f.name)||(f.type||'').startsWith('audio/'))
