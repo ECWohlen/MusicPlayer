@@ -428,8 +428,8 @@ const Mix={M:1,ctx:null,items:[],
 const P={kuer:{tracks:[]},begl:{tracks:[]}};
 
 /* ---------- Speicher (IndexedDB, optional) ---------- */
-function openDB(){return new Promise(res=>{try{const r=indexedDB.open('eis-player',1);
-  r.onupgradeneeded=()=>{r.result.createObjectStore('kuer',{keyPath:'k'});r.result.createObjectStore('begl',{keyPath:'k'})};
+function openDB(){return new Promise(res=>{try{const r=indexedDB.open('eis-player',2);
+  r.onupgradeneeded=()=>{const d=r.result;for(const n of ['kuer','begl'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'k'});if(!d.objectStoreNames.contains('dirs'))d.createObjectStore('dirs',{keyPath:'id'})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null)}catch(e){res(null)}})}
 function toast(msg,ms){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:4000;background:#13222e;color:#fff;border:1px solid #3d5566;border-radius:10px;padding:10px 16px;font-size:15px;max-width:80%;box-shadow:0 4px 16px #0008;pointer-events:none';document.body.appendChild(t)}
   t.textContent=msg;t.style.display='block';clearTimeout(t._t);if(ms!==0)t._t=setTimeout(()=>{t.style.display='none'},ms||3500)}
@@ -440,7 +440,7 @@ function save(kind){
   if(!db)return;
   saving[kind]=saving[kind].then(async()=>{
     try{
-      const tracks=P[kind].tracks.slice(),want=new Map(tracks.map((t,i)=>[skey(t),{t,i}]));
+      const tracks=P[kind].tracks.filter(t=>!t.dirId),want=new Map(tracks.map((t,i)=>[skey(t),{t,i}]));
       try{localStorage.setItem('eis-ord-'+kind,JSON.stringify([...want.keys()]))}catch(_){}
       const keys=await new Promise((ok,no)=>{const r=db.transaction(kind).objectStore(kind).getAllKeys();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
       const have=new Set(keys),del=keys.filter(k=>!want.has(k)),add=[...want].filter(([k])=>!have.has(k));
@@ -461,11 +461,62 @@ function save(kind){
 function loadStore(kind){return new Promise(res=>{if(!db)return res([]);try{const r=db.transaction(kind).objectStore(kind).getAll();
   r.onsuccess=()=>{let ord=[];try{ord=JSON.parse(localStorage.getItem('eis-ord-'+kind)||'[]')}catch(_){}const ix=x=>{const i=ord.indexOf(x.k);return i<0?1e9+(x.ord||0):i};res((r.result||[]).filter(x=>x&&x.file).sort((p,q)=>ix(p)-ix(q)))};r.onerror=()=>res([])}catch(e){res([])}})}
 
+/* ---------- Musikordner direkt lesen (ohne Kopie) ---------- */
+const DIRS=!!window.showDirectoryPicker;
+const dirPending=[];
+const dbReq=(store,mode,fn)=>new Promise(res=>{if(!db)return res([]);try{const tx=db.transaction(store,mode),r=fn(tx.objectStore(store));tx.oncomplete=()=>res(r&&r.result!==undefined?r.result:[]);tx.onerror=tx.onabort=()=>res([])}catch(e){res([])}});
+const dbAll=st=>dbReq(st,'readonly',o=>o.getAll());
+function dirBar(){let b=document.getElementById('dirbar');
+  if(!dirPending.length){if(b)b.style.display='none';return}
+  if(!b){b=document.createElement('button');b.id='dirbar';b.type='button';b.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:3000;min-height:48px;padding:0 20px;border-radius:24px;border:2px solid #fff;background:#c4243d;color:#fff;font:600 17px inherit;box-shadow:0 4px 16px #0008';b.onclick=()=>window.grantDirs();document.body.appendChild(b)}
+  b.style.display='block';b.textContent='🔒 Musikordner freigeben ('+dirPending.length+')'}
+async function scanDir(kind,rec){
+  const items=[];
+  async function walk(dir,path){for await(const [n,h] of dir.entries()){
+    if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n))items.push({h,rel:path+'/'+n});
+    if(items.length%50===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
+  await walk(rec.handle,rec.name);
+  const files=[];let i=0;
+  for(const it of items){try{const f=await it.h.getFile();f._rel=it.rel;f._dir=rec.id;files.push(f)}catch(e){}
+    if(++i%25===0){toast('„'+rec.name+'“ wird gelesen … '+i+' / '+items.length,0);await new Promise(r=>setTimeout(r,0))}}
+  addFiles(kind,files);
+  toast(files.length+' Stücke aus „'+rec.name+'“ bereit',3500);
+}
+async function pickDir(kind){
+  let h;
+  try{h=await window.showDirectoryPicker({mode:'read',id:'eis-'+kind})}
+  catch(e){if(e&&e.name==='AbortError')return;const inp=document.getElementById((kind==='kuer'?'k':'b')+'-folder');if(inp)inp.click();return}
+  try{
+    const have=await dbAll('dirs');let rec=null;
+    for(const d of have){if(d.kind===kind){try{if(await d.handle.isSameEntry(h)){rec=d;break}}catch(_){}}}
+    if(!rec){rec={id:kind+'-'+Date.now(),kind,name:h.name,handle:h};await dbReq('dirs','readwrite',o=>o.put(rec))}
+    await scanDir(kind,rec);
+  }catch(e){toast('Ordner konnte nicht gelesen werden: '+(e&&e.message||e),7000)}
+}
+async function loadDirs(kind){
+  if(!DIRS)return;
+  const all=(await dbAll('dirs')).filter(d=>d.kind===kind);
+  for(const d of all){
+    let p='prompt';try{p=await d.handle.queryPermission({mode:'read'})}catch(e){}
+    if(p==='granted'){try{await scanDir(kind,d)}catch(e){toast('Ordner „'+d.name+'“ nicht lesbar',6000)}}
+    else dirPending.push({kind,rec:d});
+  }
+  dirBar();
+}
+window.grantDirs=function(){
+  const list=dirPending.splice(0);if(!list.length)return;
+  Promise.all(list.map(({kind,rec})=>{let p;try{p=rec.handle.requestPermission({mode:'read'})}catch(e){p=Promise.resolve('denied')}
+    return Promise.resolve(p).catch(()=>'denied').then(v=>({kind,rec,v}))})).then(async rs=>{
+      for(const {kind,rec,v} of rs){if(v==='granted'){try{await scanDir(kind,rec)}catch(e){toast('Ordner „'+rec.name+'“ nicht lesbar',6000)}}else dirPending.push({kind,rec})}
+      dirBar()});
+};
+async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)if(d.kind===kind)await dbReq('dirs','readwrite',o=>o.delete(d.id));for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].kind===kind)dirPending.splice(i,1);dirBar()}
+
 /* ---------- Dateien einsammeln ---------- */
 function makeTrack(file,rel,name,folder){
   rel=rel||file._rel||file.webkitRelativePath||file.name;
   const parts=rel.split('/');
-  return{id:++uid,name:name||file.name.replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file)};
+  return{id:++uid,name:name||file.name.replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir};
 }
 async function collect(dt){
   const out=[],items=[...(dt.items||[])];
@@ -520,7 +571,7 @@ function wirePanel(kind,pre){
   ob.onclick=()=>setOpen(op.hidden);
   op.addEventListener('pointerdown',()=>{if(!op.hidden){clearTimeout(ot);ot=setTimeout(()=>setOpen(false),15000)}});
   $(pre+'-add').onclick=()=>{$(pre+'-files').click();setOpen(false)};
-  $(pre+'-addf').onclick=()=>{$(pre+'-folder').click();setOpen(false)};
+  $(pre+'-addf').onclick=()=>{setOpen(false);if(DIRS)pickDir(kind);else $(pre+'-folder').click()};
   for(const id of ['-files','-folder'])$(pre+id).onchange=e=>{addFiles(kind,e.target.files);e.target.value=''};
   pn.addEventListener('dragover',e=>{e.preventDefault();if(!op.hidden)pn.classList.add('drag')});
   pn.addEventListener('dragleave',e=>{if(!pn.contains(e.relatedTarget))pn.classList.remove('drag')});
@@ -695,7 +746,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   a.addEventListener('ended',()=>{finished=true;upd();ui();if($('auto-pause').checked)window.beglResumeLater&&window.beglResumeLater()});
   a.addEventListener('play',ui);a.addEventListener('pause',ui);
   K.onChange=ui;
-  K.clear=()=>{stop();K.tracks.forEach(t=>URL.revokeObjectURL(t.url));K.tracks=[];sel=null;save(kind);ui()};
+  K.clear=()=>{clearDirs(kind);stop();K.tracks.forEach(t=>URL.revokeObjectURL(t.url));K.tracks=[];sel=null;save(kind);ui()};
   window.pauseKuer=()=>{if(playing())a.pause()};
   wirePanel(kind,'k');
   /* ---- Marker-Editor ---- */
@@ -772,7 +823,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   $('mk-exp').onclick=()=>{const bl=new Blob([JSON.stringify(MK,null,1)],{type:'application/json'}),u=URL.createObjectURL(bl),l=document.createElement('a');l.href=u;l.download='kuer-marker.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
   $('mk-imp').onclick=()=>$('mk-file').click();
   $('mk-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const k in o){if(o[k]&&Array.isArray(o[k].m)){MK[k]=o[k];n++}}saveMK();drawRows();renderMk(mkShown);$('mk-name').textContent=et.name+' · '+n+' Stück(e) importiert'}catch(_){$('mk-name').textContent='Import fehlgeschlagen'}};
-  window.initKuer=async()=>{(await loadStore(kind)).forEach(r=>K.tracks.push(makeTrack(r.file,r.rel,r.name,r.folder)));ui()};
+  window.initKuer=async()=>{(await loadStore(kind)).forEach(r=>K.tracks.push(makeTrack(r.file,r.rel,r.name,r.folder)));ui();loadDirs(kind)};
   ui();
 })();
 </script>
@@ -884,7 +935,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   Mix.apply(outB);
   a.addEventListener('ended',next);a.addEventListener('play',ui);a.addEventListener('pause',ui);
   B.onChange=ui;
-  B.clear=()=>{stop();B.tracks.forEach(t=>URL.revokeObjectURL(t.url));B.tracks=[];view=null;save(kind);ui()};
+  B.clear=()=>{clearDirs(kind);stop();B.tracks.forEach(t=>URL.revokeObjectURL(t.url));B.tracks=[];view=null;save(kind);ui()};
   window.pauseBegl=()=>{cancelResume();if(running()){a.pause();byKuer=true;ui()}};
   function fire(){
     cancelResume();byKuer=false;
@@ -902,7 +953,7 @@ function bindSeek(a,seek,cur,dur,onProg){
     ui();
   };
   wirePanel(kind,'b');
-  window.initBegl=async()=>{(await loadStore(kind)).forEach(r=>B.tracks.push(makeTrack(r.file,r.rel,r.name,r.folder)));ui()};
+  window.initBegl=async()=>{(await loadStore(kind)).forEach(r=>B.tracks.push(makeTrack(r.file,r.rel,r.name,r.folder)));ui();loadDirs(kind)};
   ui();
 })();
 (function(){
@@ -952,8 +1003,8 @@ function bindSeek(a,seek,cur,dur,onProg){
   ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,icon));
   fsb.onclick=()=>{if(isFS())exitFS();else enterFS()};
   if(isFS())sp.hidden=true;
-  $('sp-go').onclick=()=>{enterFS();wake();sp.hidden=true;icon()};
-  $('sp-skip').onclick=()=>{wake();sp.hidden=true};
+  $('sp-go').onclick=()=>{window.grantDirs&&window.grantDirs();enterFS();wake();sp.hidden=true;icon()};
+  $('sp-skip').onclick=()=>{window.grantDirs&&window.grantDirs();wake();sp.hidden=true};
   $('quit').onclick=()=>{dlg.hidden=false;$('dlg-no').focus()};
   $('dlg-no').onclick=()=>{dlg.hidden=true};
   $('dlg-yes').onclick=async()=>{
