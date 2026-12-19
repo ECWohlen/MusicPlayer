@@ -242,7 +242,13 @@ input[type=range]:focus-visible{outline-offset:0}
 .mkg.sel b{background:#ffb454;color:#0b1620}
 .mkg.drag b{top:38px}
 .mkg i{position:absolute;left:50%;top:4px;transform:translateX(-50%);font-style:normal;font-size:12px;font-weight:700;background:var(--surface);border-radius:4px;padding:0 4px;white-space:nowrap;color:var(--ink)}
-.srch{display:flex;gap:8px;align-items:center}
+.srch{display:flex;gap:8px;align-items:center;flex:1 1 240px;min-width:0}
+.srch input{min-height:44px}
+.ib.rec{background:#c62828;color:#fff;border-color:#c62828;animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.55}}
+.hold{position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+.hold::after{content:'';position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--acc,#0a7f8c)}
+.hold.go::after{width:100%;transition:width 5s linear}
+.hold.q.go::after{background:#c62828}
 .srch input{flex:1;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 12px;font-size:18px;font-family:inherit;-webkit-user-select:text;user-select:text}
 .srch input::-webkit-search-cancel-button,.srch input::-webkit-search-decoration{-webkit-appearance:none;display:none}
 .srch input:focus{outline:2px solid var(--acc);outline-offset:0}
@@ -268,8 +274,8 @@ input[type=range]:focus-visible{outline-offset:0}
 <body>
 <header class="top">
   <div class="brand"><h1>Eislauf Musikplayer</h1>
-    <button class="ib" id="fs" type="button" aria-label="Vollbild ein oder aus" title="Vollbild">⛶</button>
-    <button class="ib q" id="quit" type="button" aria-label="Player beenden" title="Beenden">✕</button>
+    <button class="ib" id="fs" type="button" aria-label="Vollbild ein oder aus" title="Vollbild: 5 s gedrückt halten">⛶</button>
+    <button class="ib q" id="quit" type="button" aria-label="Player beenden" title="Beenden: 5 s gedrückt halten">✕</button>
   </div>
   <button class="cd" id="cd" type="button" disabled aria-label="Automatischer Start der Begleitung">
     <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="trk" cx="50" cy="50" r="44"/><circle class="prg" id="cd-ring" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/></svg>
@@ -391,9 +397,9 @@ input[type=range]:focus-visible{outline-offset:0}
   <div class="ctl">
     <button class="btn small" id="b-shuf" aria-pressed="false">Shuffle: aus</button>
     <button class="btn small on" id="b-rep" aria-pressed="true">Wiederholen: an</button>
+    <div class="srch" id="b-srch"><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Suchen: ABBA, Titel, Ordner …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button><button class="ib" id="b-mic" type="button" aria-label="Sprachsuche" title="Sprachsuche">🎤</button></div>
     <div class="vol" style="flex:1 1 100%;min-width:0"><label for="b-vol">Lautstärke</label><input type="range" id="b-vol" min="0" max="1" step="0.01" value="1"></div>
   </div>
-  <div class="srch" id="b-srch" hidden><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Suchen: Titel, Interpret oder Ordner …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button></div>
   <div class="vhead" id="b-vhead" hidden>
     <button class="btn small" id="b-back" type="button">← Ordner</button>
     <strong id="b-vname"></strong><span class="count" id="b-vcount"></span><button class="btn small main" id="b-qplay" type="button" hidden style="margin-left:auto">▶ Alle Treffer</button>
@@ -901,7 +907,7 @@ function bindSeek(a,seek,cur,dur,onProg){
     $('b-rep').textContent='Wiederholen: '+(repeat?'an':'aus');$('b-rep').classList.toggle('on',repeat);$('b-rep').setAttribute('aria-pressed',repeat);
     if(view!==null&&view!=='*'&&!B.tracks.some(x=>dirOf(x)===view))view=null;
     if(view==='*'&&!has)view=null;
-    const sv=cv(),srch=!!q;$('b-srch').hidden=!has;$('b-qx').hidden=!q;$('b-qplay').hidden=!srch;$('b-back').textContent=srch?'← Zurück':'← Ordner';
+    const sv=cv(),srch=!!q;$('b-qx').hidden=!q;$('b-qplay').hidden=!srch;$('b-back').textContent=srch?'← Zurück':'← Ordner';
     tiles.hidden=sv!==null;vhead.hidden=sv===null;ul.hidden=sv===null;
     if(sv===null)renderTiles();
     else{
@@ -940,6 +946,17 @@ function bindSeek(a,seek,cur,dur,onProg){
   let qT=null;$('b-q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{q=e.target.value.trim();ui()},200)});
   $('b-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur()}});
   $('b-qx').onclick=()=>{q='';$('b-q').value='';ui()};
+  (function(){const mic=$('b-mic'),SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+    if(!SR){mic.hidden=true;return}
+    mic.onclick=()=>{
+      if(rec){try{rec.stop()}catch(e){}return}
+      rec=new SR();rec.lang='de-DE';rec.interimResults=false;rec.maxAlternatives=1;
+      rec.onstart=()=>{mic.classList.add('rec');toast('🎤 Bitte sprechen …')};
+      rec.onresult=e=>{const v=e.results[0][0].transcript.replace(/[.!?]+$/,'').trim();$('b-q').value=v;q=v;ui();toast('Suche: '+v)};
+      rec.onerror=e=>{toast(e.error==='not-allowed'||e.error==='service-not-allowed'?'Mikrofon nicht erlaubt':e.error==='network'?'Sprachsuche braucht Internet':e.error==='no-speech'?'Nichts verstanden':'Sprachsuche nicht möglich')};
+      rec.onend=()=>{mic.classList.remove('rec');rec=null};
+      try{rec.start()}catch(e){rec=null}};
+  })();
   $('b-qplay').onclick=()=>{manual();setScope(cv());startQueue()};
   function go(id,fromHist){
     manual();
@@ -1046,11 +1063,18 @@ function bindSeek(a,seek,cur,dur,onProg){
   const fsb=$('fs'),sp=$('splash'),dlg=$('dlg'),bye=$('bye');
   const icon=()=>{fsb.textContent=isFS()?'⤡':'⛶'};
   ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,icon));
-  fsb.onclick=()=>{if(isFS())exitFS();else enterFS()};
+  function hold(btn,fn,ms){btn.classList.add('hold');let t=null,fired=false;
+    const stopH=()=>{clearTimeout(t);t=null;btn.classList.remove('go')};
+    btn.addEventListener('pointerdown',e=>{if(e.button>0)return;fired=false;btn.classList.remove('go');void btn.offsetWidth;btn.classList.add('go');t=setTimeout(()=>{fired=true;stopH();fn()},ms)});
+    ['pointerup','pointerleave','pointercancel'].forEach(ev=>btn.addEventListener(ev,()=>{if(t){stopH();toast('Taste 5 Sekunden gedrückt halten')}}));
+    btn.addEventListener('contextmenu',e=>e.preventDefault());
+    btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!t){t=setTimeout(()=>{stopH();fn()},ms);btn.classList.add('go')}}});
+    btn.addEventListener('keyup',e=>{if((e.key==='Enter'||e.key===' ')&&t)stopH()})}
+  hold(fsb,()=>{if(isFS())exitFS();else enterFS()},5000);
   if(isFS())sp.hidden=true;
   $('sp-go').onclick=()=>{window.grantDirs&&window.grantDirs();enterFS();wake();sp.hidden=true;icon()};
   $('sp-skip').onclick=()=>{window.grantDirs&&window.grantDirs();wake();sp.hidden=true};
-  $('quit').onclick=()=>{dlg.hidden=false;$('dlg-no').focus()};
+  $('quit').classList.add('q');hold($('quit'),()=>{dlg.hidden=false;$('dlg-no').focus()},5000);
   $('dlg-no').onclick=()=>{dlg.hidden=true};
   $('dlg-yes').onclick=async()=>{
     try{window.beglCancelResume&&window.beglCancelResume()}catch(e){}
