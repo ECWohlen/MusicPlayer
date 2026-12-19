@@ -57,6 +57,9 @@ button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid va
 .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--row);border:2px dashed var(--acc);border-radius:8px;padding:8px}
 .opts .count{margin-left:auto;font-size:14px;color:var(--muted)}
 .head h2{font-family:var(--display);font-weight:700;font-size:34px;line-height:1;margin:0;color:var(--acc);text-transform:uppercase;letter-spacing:.02em}
+.dsel{flex:1 1 0;min-width:0;max-width:300px;min-height:48px;align-self:center;border:2px solid var(--kuer);border-radius:8px;background:var(--bg);color:var(--ink);font-size:17px;font-weight:600;font-family:inherit;padding:0 10px}
+.gh{list-style:none;position:sticky;top:0;z-index:1;background:var(--ink);color:#fff;font-weight:700;font-size:15px;letter-spacing:.04em;padding:8px 14px;display:flex;justify-content:space-between}
+.gh small{font-weight:500;opacity:.8}
 .head .sub{font-size:14px;color:var(--muted)}
 .now{background:var(--soft);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .state{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
@@ -336,7 +339,7 @@ input[type=range]:focus-visible{outline-offset:0}
 </div>
 <main class="grid">
 <section class="panel kuer" id="p-kuer" aria-label="Kürmusik">
-  <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
+  <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><select id="k-dir" class="dsel" aria-label="Ordner wählen" hidden></select><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
   <div class="opts" id="k-opts" hidden>
     <button class="btn small" id="k-add" type="button">+ Dateien</button>
     <button class="btn small" id="k-addf" type="button">+ Ordner</button>
@@ -397,7 +400,7 @@ input[type=range]:focus-visible{outline-offset:0}
   <div class="ctl">
     <button class="btn small" id="b-shuf" aria-pressed="false">Shuffle: aus</button>
     <button class="btn small on" id="b-rep" aria-pressed="true">Wiederholen: an</button>
-    <div class="srch" id="b-srch"><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Suchen: ABBA, Titel, Ordner …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button><button class="ib" id="b-mic" type="button" aria-label="Sprachsuche" title="Sprachsuche">🎤</button></div>
+    <div class="srch" id="b-srch"><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Suche: ABBA, Jahr …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button><button class="ib" id="b-mic" type="button" aria-label="Sprachsuche" title="Sprachsuche">🎤</button></div>
     <div class="vol" style="flex:1 1 100%;min-width:0"><label for="b-vol">Lautstärke</label><input type="range" id="b-vol" min="0" max="1" step="0.01" value="1"></div>
   </div>
   <div class="vhead" id="b-vhead" hidden>
@@ -503,18 +506,84 @@ async function id3(file){
     return title?(artist?artist+' – '+title:title):null;
   }catch(e){return null}
 }
+const GEN=['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','AlternRock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychedelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
+const FR={TIT2:'ti',TT2:'ti',TPE1:'ar',TP1:'ar',TALB:'al',TAL:'al',TPE2:'aa',TP2:'aa',TCON:'ge',TCO:'ge',TYER:'yr',TYE:'yr',TDRC:'yr',TORY:'yr',TDRL:'yr',TCOM:'co',TCM:'co',TIT3:'st',TT3:'st',TIT1:'gr',TT1:'gr',TPUB:'pb',TPUB_:'pb'};
+const tdec=(enc,u)=>{try{
+  if(enc===1||enc===2){let be=enc===2;if(u[0]===0xFE&&u[1]===0xFF){be=true;u=u.subarray(2)}else if(u[0]===0xFF&&u[1]===0xFE){be=false;u=u.subarray(2)}
+    return new TextDecoder(be?'utf-16be':'utf-16le').decode(u)}
+  return new TextDecoder(enc===3?'utf-8':'iso-8859-1').decode(u)}catch(e){return''}};
+function cleanTag(k,v){
+  v=v.split('\0').map(x=>x.trim()).filter(Boolean).join('; ');
+  if(k==='ge'){v=v.replace(/\((\d{1,3})\)/g,(m,n)=>(GEN[+n]||'')+'; ').replace(/(^|;\s*)(\d{1,3})(?=;|$)/g,(m,p,n)=>p+(GEN[+n]||'')).replace(/\((RX|CR)\)/g,'').replace(/(;\s*)+/g,'; ').replace(/^;\s*|;\s*$/g,'').trim()}
+  if(k==='yr'){const m=v.match(/\d{4}/);v=m?m[0]:''}
+  return v}
+async function readTags(file){
+  const o={};
+  try{
+    let win=new Uint8Array(await file.slice(0,16384).arrayBuffer()),wo=0;const head=win;
+    const ss=(b,i)=>((b[i]&127)<<21)|((b[i+1]&127)<<14)|((b[i+2]&127)<<7)|(b[i+3]&127);
+    const get=async(off,len)=>{if(off>=wo&&off+len<=wo+win.length)return win.subarray(off-wo,off-wo+len);
+      win=new Uint8Array(await file.slice(off,off+Math.max(len,16384)).arrayBuffer());wo=off;return win.subarray(0,Math.min(len,win.length))};
+    if(head[0]===0x49&&head[1]===0x44&&head[2]===0x33){
+      const ver=head[3],total=10+ss(head,6),hl=ver===2?6:10;let i=10;
+      if(ver>=3&&(head[5]&0x40))i+=ver===4?ss(head,10):4+((head[10]<<24|head[11]<<16|head[12]<<8|head[13])>>>0);
+      for(let n=0;n<80&&i+hl<=total;n++){
+        const h=await get(i,hl);if(h.length<hl)break;
+        const id=String.fromCharCode(...h.subarray(0,ver===2?3:4));if(!/^[A-Z0-9]{3,4}$/.test(id))break;
+        const fs=ver===2?(h[3]<<16|h[4]<<8|h[5]):ver===4?ss(h,4):((h[4]<<24|h[5]<<16|h[6]<<8|h[7])>>>0);
+        if(!fs)break;
+        const k=FR[id];
+        if(k&&fs>1&&fs<4000){const b=await get(i+hl,fs);if(b.length>=fs){const v=cleanTag(k,tdec(b[0],b.subarray(1)));if(v&&!o[k])o[k]=v}}
+        i+=hl+fs}
+    }
+    if(!o.ti&&!o.ar){
+      const z=file.size;if(z>128){const t=new Uint8Array(await file.slice(z-128,z).arrayBuffer());
+        if(t[0]===0x54&&t[1]===0x41&&t[2]===0x47){const f=(a,b)=>tdec(0,t.subarray(a,b)).replace(/\0.*$/,'').trim();
+          const v={ti:f(3,33),ar:f(33,63),al:f(63,93),yr:f(93,97).replace(/\D/g,''),ge:GEN[t[127]]||''};
+          for(const k in v)if(v[k]&&!o[k])o[k]=v[k]}}}
+  }catch(e){}
+  return o}
+let MC={};try{MC=JSON.parse(localStorage.getItem('eis-meta')||'{}')}catch(_){}
+const saveMC=()=>{try{localStorage.setItem('eis-meta',JSON.stringify(MC))}catch(_){}};
+let metaBusy=false;
+async function metaRun(kind){
+  if(metaBusy)return;metaBusy=true;
+  const q=document.getElementById('b-q'),ph=q?q.placeholder:'';
+  try{
+    for(;;){
+      const list=P[kind].tracks;
+      for(const t of list)if(!t.meta){const c=MC[t.rel+'|'+t.file.size];if(c!==undefined){t.meta=c||{};t._h=null}}
+      const todo=list.filter(t=>!t.meta);if(!todo.length)break;
+      let n=0;
+      for(let i=0;i<todo.length;i+=4){
+        await Promise.all(todo.slice(i,i+4).map(async t=>{const m=await readTags(t.file);t.meta=m;t._h=null;if(m.ti&&cryptic(t.name))t.name=m.ar?m.ar+' – '+m.ti:m.ti;MC[t.rel+'|'+t.file.size]=Object.keys(m).length?m:0}));
+        n=Math.min(todo.length,i+4);
+        if(q)q.placeholder='🔍 Suchen … (Tags '+n+' / '+todo.length+')';
+        if(n%80<4){saveMC();P[kind].onChange&&P[kind].onChange()}
+        await new Promise(r=>setTimeout(r,0))}
+      saveMC();P[kind].onChange&&P[kind].onChange()}
+  }finally{metaBusy=false;if(q)q.placeholder=ph||'🔍 Suche: ABBA, Jahr …'}
+}
 async function scanDir(kind,rec){
   const items=[];
   async function walk(dir,path){for await(const [n,h] of dir.entries()){
     if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n))items.push({h,rel:path+'/'+n});
     if(items.length%50===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
   await walk(rec.handle,rec.name);
-  const files=[];let i=0;
-  for(const it of items){try{const f=await it.h.getFile();f._dir=rec.id;f._n=it.h.name;f._rel=it.rel;
+  let files=[],done=0,total=0,first=true;
+  const one=async it=>{try{const f=await it.h.getFile();f._dir=rec.id;f._n=it.h.name;f._rel=it.rel;
       if(cryptic(it.h.name)){const t=await id3(f);if(t){f._title=t;f._rel=it.rel.slice(0,it.rel.lastIndexOf('/')+1)+t+(it.h.name.match(/\.[^.]+$/)||[''])[0]}}
-      files.push(f)}catch(e){}
-    if(++i%25===0){toast('„'+rec.name+'“ wird gelesen … '+i+' / '+items.length,0);await new Promise(r=>setTimeout(r,0))}}
-  addFiles(kind,files);
+      files.push(f);total++}catch(e){}
+    done++};
+  const flush=()=>{if(files.length){addFiles(kind,files,true);files=[]}};
+  for(let i=0;i<items.length;i+=8){
+    await Promise.all(items.slice(i,i+8).map(one));
+    if(files.length>=(first?24:120)){flush();first=false}
+    toast('„'+rec.name+'“ wird gelesen … '+done+' / '+items.length+' (schon abspielbar)',0);
+    await new Promise(r=>setTimeout(r,0));
+  }
+  flush();
+  files={length:total};
   toast(files.length+' Stücke aus „'+rec.name+'“ bereit',3500);
 }
 async function pickDir(kind,wasRec){
@@ -573,8 +642,8 @@ async function collect(dt){
 }
 const COL=new Intl.Collator('de',{numeric:true});
 const IS_ANDROID=/Android/i.test(navigator.userAgent||'');
-function addFiles(kind,files){
-  if(files&&files.length>50)toast(files.length+' Dateien werden gelesen …',2500);
+function addFiles(kind,files,sortAll){
+  if(!sortAll&&files&&files.length>50)toast(files.length+' Dateien werden gelesen …',2500);
   const list=P[kind].tracks;
   const have=new Set(list.map(t=>t.rel+'|'+t.file.size));
   const fresh=[...files].filter(f=>AUD.test(f._n||f.name)||(f.type||'').startsWith('audio/'))
@@ -585,21 +654,27 @@ function addFiles(kind,files){
     g=(g||'').trim();if(g)fresh.forEach(t=>{t.folder=g;t.rel=g+'/'+t.rel});
   }
   list.push(...fresh);
+  if(kind==='begl')setTimeout(()=>metaRun('begl'),500);
+  if(sortAll)list.sort((a,b)=>COL.compare(a.rel,b.rel));
   save(kind);P[kind].onChange&&P[kind].onChange();
 }
 
 /* ---------- gemeinsame Listenanzeige ---------- */
-function renderList(kind,ul,{isSel,isCur,onPick,onDbl,onRemove,items}){
+function renderList(kind,ul,{isSel,isCur,onPick,onDbl,onRemove,items,groupOf}){
   const list=items||P[kind].tracks;ul.textContent='';
   if(!list.length){const li=document.createElement('li');li.className='empty';
     li.textContent='Noch leer. Unter „Optionen“ Dateien oder Ordner laden.';ul.appendChild(li);return}
+  const gc=new Map();if(groupOf)list.forEach(t=>{const g=groupOf(t);gc.set(g,(gc.get(g)||0)+1)});
+  let lastG=null;
   list.forEach(t=>{
+    if(groupOf){const g=groupOf(t);if(g!==lastG){lastG=g;const h=document.createElement('li');h.className='gh';h.innerHTML='<span></span><small></small>';h.firstChild.textContent='📁 '+g;h.lastChild.textContent=gc.get(g)+(gc.get(g)===1?' Stück':' Stücke');ul.appendChild(h)}}
     const li=document.createElement('li');li.className='row'+(isSel(t)?' sel':'');li.tabIndex=0;
     const mk=document.createElement('span');mk.className='mk';mk.textContent=isCur(t)?'▶':'';
     const tx=document.createElement('span');tx.className='txt';
     const nm=document.createElement('span');nm.className='nm';nm.textContent=t.name;
-    const fo=document.createElement('span');fo.className='fo';fo.textContent=t.folder;
-    tx.append(nm);if(t.folder)tx.append(fo);
+    const fo=document.createElement('span');fo.className='fo';const mi=t.meta?[t.meta.ar,t.meta.al,t.meta.yr,t.meta.ge].filter(Boolean).join(' · '):'';
+    fo.textContent=groupOf?mi:[t.folder,mi].filter(Boolean).join('  —  ');
+    tx.append(nm);if(fo.textContent)tx.append(fo);
     li.append(mk,tx);
     li.addEventListener('click',()=>onPick(t));
     li.addEventListener('dblclick',()=>onDbl&&onDbl(t));
@@ -747,6 +822,22 @@ function bindSeek(a,seek,cur,dur,onProg){
   const find=id=>K.tracks.find(t=>t.id===id);
   const playing=()=>cur!==null&&!a.paused&&!a.ended;
   const midPause=()=>cur!==null&&a.paused&&!a.ended&&a.currentTime>0&&!finished;
+  let fdir='*';try{fdir=localStorage.getItem('eis-kdir')||'*'}catch(_){}
+  const kdOf=t=>{const i=t.rel.lastIndexOf('/');return i<0?'':t.rel.slice(0,i)};
+  const kdLab=k=>k==='*'?'Alle Ordner':(k?k.split('/').pop():'Einzeldateien');
+  let kmulti=false;
+  function dirSel(){
+    const d=$('k-dir'),g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});
+    if(fdir!=='*'&&!g.has(fdir))fdir='*';
+    kmulti=g.size>1;d.hidden=!K.tracks.length;
+    const keys=[...g.keys()].sort((x,y)=>kdLab(x).localeCompare(kdLab(y),'de',{numeric:true}));
+    const sig=keys.map(k=>k+'#'+g.get(k)).join('|')+'@'+fdir;
+    if(d.dataset.sig!==sig){d.dataset.sig=sig;d.textContent='';
+      const add=(k,n)=>{const o=document.createElement('option');o.value=k;o.textContent=kdLab(k)+' ('+n+')';d.appendChild(o)};
+      if(keys.length>1)add('*',K.tracks.length);keys.forEach(k=>add(k,g.get(k)));d.value=keys.length>1?fdir:(keys[0]||'*')}
+    if(keys.length<=1)fdir='*';
+    return fdir}
+  $('k-dir').onchange=e=>{fdir=e.target.value;try{localStorage.setItem('eis-kdir',fdir)}catch(_){}ui()};
   function ui(){
     const run=playing(),mid=midPause();
     let s='Bereit',t=find(sel);
@@ -759,12 +850,13 @@ function bindSeek(a,seek,cur,dur,onProg){
     bStart.textContent=run||mid?'Läuft, zuerst stoppen':'▶ Start';
     bPause.disabled=!(run||mid);bPause.textContent=mid?'▶ Weiter':'❚❚ Pause';
     bStop.disabled=!(run||mid);bFade.disabled=!run||!!fading;
-    renderList(kind,ul,{isSel:t=>t.id===sel,isCur:t=>t.id===cur&&(run||mid),
+    const fd=dirSel(),kitems=fd==='*'?K.tracks:K.tracks.filter(x=>kdOf(x)===fd);
+    renderList(kind,ul,{items:kitems,groupOf:(fd==='*'&&kmulti)?(x=>kdLab(kdOf(x))):null,isSel:t=>t.id===sel,isCur:t=>t.id===cur&&(run||mid),
       onPick:t=>{sel=t.id;if(!run&&!mid){finished=false;cur=null}ui()},
       onDbl:t=>{if(!playing()&&!midPause()){sel=t.id;start()}},
       onRemove:t=>{if(t.id===cur&&(run||mid))stop();if(sel===t.id)sel=null;if(cur===t.id)cur=null;
         URL.revokeObjectURL(t.url);K.tracks=K.tracks.filter(x=>x!==t);save(kind);ui()}});
-    $('k-count').textContent=K.tracks.length?K.tracks.length+(K.tracks.length===1?' Stück':' Stücke'):'';
+    $('k-count').textContent=K.tracks.length?kitems.length+(kitems.length===1?' Stück':' Stücke'):'';
   }
   function start(at){
     const t=find(sel);if(!t||playing()||midPause())return;if(at===undefined)picked=null;
@@ -878,7 +970,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   const dirOf=t=>{const i=t.rel.lastIndexOf('/');return i<0?'':t.rel.slice(0,i)};
   const labelOf=k=>k==='*'?'Alle Stücke':(k?k.split('/').pop():'Einzeldateien');
   const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const matchQ=(t,qq)=>{const w=norm(qq).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=norm(t.name+' '+t.rel);return w.every(x=>h.includes(x))};
+  const matchQ=(t,qq)=>{const w=norm(qq).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=t._h||(t._h=norm(t.name+' '+t.rel+' '+Object.values(t.meta||{}).join(' ')));return w.every(x=>h.includes(x))};
   const inScope=(t,sc)=>sc==='*'||(sc&&sc[0]==='?'?matchQ(t,sc.slice(1)):dirOf(t)===sc);
   let q='';const cv=()=>q?'?'+q:view;
   const queue=()=>B.tracks.filter(t=>inScope(t,qScope));
@@ -1015,7 +1107,7 @@ function bindSeek(a,seek,cur,dur,onProg){
     ui();
   };
   wirePanel(kind,'b');
-  window.initBegl=async()=>{(await loadStore(kind)).forEach(r=>B.tracks.push(makeTrack(r.file,r.rel,r.name,r.folder)));ui();loadDirs(kind)};
+  window.initBegl=async()=>{(await loadStore(kind)).forEach(r=>B.tracks.push(makeTrack(r.file,r.rel,r.name,r.folder)));ui();loadDirs(kind);setTimeout(()=>metaRun('begl'),600)};
   ui();
 })();
 (function(){
