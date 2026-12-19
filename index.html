@@ -466,10 +466,13 @@ const DIRS=!!window.showDirectoryPicker;
 const dirPending=[];
 const dbReq=(store,mode,fn)=>new Promise(res=>{if(!db)return res([]);try{const tx=db.transaction(store,mode),r=fn(tx.objectStore(store));tx.oncomplete=()=>res(r&&r.result!==undefined?r.result:[]);tx.onerror=tx.onabort=()=>res([])}catch(e){res([])}});
 const dbAll=st=>dbReq(st,'readonly',o=>o.getAll());
+let dirFail=false;
 function dirBar(){let b=document.getElementById('dirbar');
-  if(!dirPending.length){if(b)b.style.display='none';return}
-  if(!b){b=document.createElement('button');b.id='dirbar';b.type='button';b.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:3000;min-height:48px;padding:0 20px;border-radius:24px;border:2px solid #fff;background:#c4243d;color:#fff;font:600 17px inherit;box-shadow:0 4px 16px #0008';b.onclick=()=>window.grantDirs();document.body.appendChild(b)}
-  b.style.display='block';b.textContent='🔒 Musikordner freigeben ('+dirPending.length+')'}
+  if(!dirPending.length){dirFail=false;if(b)b.style.display='none';return}
+  if(!b){b=document.createElement('button');b.id='dirbar';b.type='button';b.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:3000;min-height:52px;padding:0 22px;border-radius:26px;border:2px solid #fff;background:#c4243d;color:#fff;font-weight:600;font-size:17px;box-shadow:0 4px 16px #0008';
+    b.onclick=()=>{if(dirFail){const e=dirPending[0];if(e)pickDir(e.kind,e.rec)}else window.grantDirs()};document.body.appendChild(b)}
+  b.style.display='block';
+  b.textContent=dirFail?'📂 Ordner neu wählen: '+dirPending[0].rec.name:'🔒 Musikordner freigeben ('+dirPending.length+')'}
 async function scanDir(kind,rec){
   const items=[];
   async function walk(dir,path){for await(const [n,h] of dir.entries()){
@@ -482,14 +485,18 @@ async function scanDir(kind,rec){
   addFiles(kind,files);
   toast(files.length+' Stücke aus „'+rec.name+'“ bereit',3500);
 }
-async function pickDir(kind){
+async function pickDir(kind,wasRec){
   let h;
   try{h=await window.showDirectoryPicker({mode:'read',id:'eis-'+kind})}
-  catch(e){if(e&&e.name==='AbortError')return;const inp=document.getElementById((kind==='kuer'?'k':'b')+'-folder');if(inp)inp.click();return}
+  catch(e){if(e&&e.name==='AbortError')return;toast('Ordnerauswahl nicht möglich ('+(e&&e.name||'Fehler')+'). Ausweichen auf Dateiauswahl.',6000);const inp=document.getElementById((kind==='kuer'?'k':'b')+'-folder');if(inp)inp.click();return}
   try{
     const have=await dbAll('dirs');let rec=null;
     for(const d of have){if(d.kind===kind){try{if(await d.handle.isSameEntry(h)){rec=d;break}}catch(_){}}}
     if(!rec){rec={id:kind+'-'+Date.now(),kind,name:h.name,handle:h};await dbReq('dirs','readwrite',o=>o.put(rec))}
+    else{rec.handle=h;await dbReq('dirs','readwrite',o=>o.put(rec))}
+    if(wasRec&&wasRec.id!==rec.id){await dbReq('dirs','readwrite',o=>o.delete(wasRec.id))}
+    for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].kind===kind&&(dirPending[i].rec.id===rec.id||(wasRec&&dirPending[i].rec.id===wasRec.id)))dirPending.splice(i,1);
+    dirFail=false;dirBar();
     await scanDir(kind,rec);
   }catch(e){toast('Ordner konnte nicht gelesen werden: '+(e&&e.message||e),7000)}
 }
@@ -505,9 +512,12 @@ async function loadDirs(kind){
 }
 window.grantDirs=function(){
   const list=dirPending.splice(0);if(!list.length)return;
-  Promise.all(list.map(({kind,rec})=>{let p;try{p=rec.handle.requestPermission({mode:'read'})}catch(e){p=Promise.resolve('denied')}
-    return Promise.resolve(p).catch(()=>'denied').then(v=>({kind,rec,v}))})).then(async rs=>{
-      for(const {kind,rec,v} of rs){if(v==='granted'){try{await scanDir(kind,rec)}catch(e){toast('Ordner „'+rec.name+'“ nicht lesbar',6000)}}else dirPending.push({kind,rec})}
+  toast('Freigabe wird angefragt …',2500);
+  Promise.all(list.map(({kind,rec})=>{let p;try{p=rec.handle.requestPermission({mode:'read'})}catch(e){p=Promise.reject(e)}
+    return Promise.resolve(p).catch(e=>'Fehler: '+(e&&e.name)).then(v=>({kind,rec,v}))})).then(async rs=>{
+      let bad=0,why='';
+      for(const {kind,rec,v} of rs){if(v==='granted'){try{await scanDir(kind,rec)}catch(e){toast('Ordner „'+rec.name+'“ nicht lesbar',6000)}}else{bad++;why=v;dirPending.push({kind,rec})}}
+      if(bad){dirFail=true;toast('Freigabe nicht erteilt ('+why+'). Bitte „Ordner neu wählen“ tippen.',9000)}
       dirBar()});
 };
 async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)if(d.kind===kind)await dbReq('dirs','readwrite',o=>o.delete(d.id));for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].kind===kind)dirPending.splice(i,1);dirBar()}
