@@ -822,22 +822,21 @@ function bindSeek(a,seek,cur,dur,onProg){
   const find=id=>K.tracks.find(t=>t.id===id);
   const playing=()=>cur!==null&&!a.paused&&!a.ended;
   const midPause=()=>cur!==null&&a.paused&&!a.ended&&a.currentTime>0&&!finished;
-  let fdir='*';try{fdir=localStorage.getItem('eis-kdir')||'*'}catch(_){}
-  const kdOf=t=>{const i=t.rel.lastIndexOf('/');return i<0?'':t.rel.slice(0,i)};
+  let fdir='*',wantK='*';try{wantK=localStorage.getItem('eis-kdir')||'*'}catch(_){}fdir=wantK;
+  const kdOf=t=>{const i=t.rel.indexOf('/');return i<0?'':t.rel.slice(0,i)};
   const kdLab=k=>k==='*'?'Alle Ordner':(k?k.split('/').pop():'Einzeldateien');
   let kmulti=false;
   function dirSel(){
     const d=$('k-dir'),g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});
-    if(fdir!=='*'&&!g.has(fdir))fdir='*';
-    kmulti=g.size>1;d.hidden=!K.tracks.length;
     const keys=[...g.keys()].sort((x,y)=>kdLab(x).localeCompare(kdLab(y),'de',{numeric:true}));
+    fdir=g.has(wantK)?wantK:(keys.length?keys[0]:'*');
+    kmulti=false;d.hidden=!K.tracks.length;
     const sig=keys.map(k=>k+'#'+g.get(k)).join('|')+'@'+fdir;
     if(d.dataset.sig!==sig){d.dataset.sig=sig;d.textContent='';
       const add=(k,n)=>{const o=document.createElement('option');o.value=k;o.textContent=kdLab(k)+' ('+n+')';d.appendChild(o)};
-      if(keys.length>1)add('*',K.tracks.length);keys.forEach(k=>add(k,g.get(k)));d.value=keys.length>1?fdir:(keys[0]||'*')}
-    if(keys.length<=1)fdir='*';
+      keys.forEach(k=>add(k,g.get(k)));d.value=fdir}
     return fdir}
-  $('k-dir').onchange=e=>{fdir=e.target.value;try{localStorage.setItem('eis-kdir',fdir)}catch(_){}ui()};
+  $('k-dir').onchange=e=>{fdir=wantK=e.target.value;try{localStorage.setItem('eis-kdir',fdir)}catch(_){}ui()};
   function ui(){
     const run=playing(),mid=midPause();
     let s='Bereit',t=find(sel);
@@ -850,8 +849,8 @@ function bindSeek(a,seek,cur,dur,onProg){
     bStart.textContent=run||mid?'Läuft, zuerst stoppen':'▶ Start';
     bPause.disabled=!(run||mid);bPause.textContent=mid?'▶ Weiter':'❚❚ Pause';
     bStop.disabled=!(run||mid);bFade.disabled=!run||!!fading;
-    const fd=dirSel(),kitems=fd==='*'?K.tracks:K.tracks.filter(x=>kdOf(x)===fd);
-    renderList(kind,ul,{items:kitems,groupOf:(fd==='*'&&kmulti)?(x=>kdLab(kdOf(x))):null,isSel:t=>t.id===sel,isCur:t=>t.id===cur&&(run||mid),
+    const fd=dirSel(),kitems=K.tracks.filter(x=>kdOf(x)===fd);
+    renderList(kind,ul,{items:kitems,isSel:t=>t.id===sel,isCur:t=>t.id===cur&&(run||mid),
       onPick:t=>{sel=t.id;if(!run&&!mid){finished=false;cur=null}ui()},
       onDbl:t=>{if(!playing()&&!midPause()){sel=t.id;start()}},
       onRemove:t=>{if(t.id===cur&&(run||mid))stop();if(sel===t.id)sel=null;if(cur===t.id)cur=null;
@@ -966,7 +965,8 @@ function bindSeek(a,seek,cur,dur,onProg){
 (function(){
   const kind='begl',B=P.begl,a=new Audio();a.preload='auto';
   let curId=null,shuffle=false,repeat=true,played=new Set(),hist=[];
-  let view=null,qScope='*';
+  let view=null,qScope='*',wantV=null;try{wantV=localStorage.getItem('eis-bview')||null}catch(_){}
+  const keepV=()=>{wantV=null;try{localStorage.setItem('eis-bview',view===null?'':view)}catch(_){}};
   const dirOf=t=>{const i=t.rel.lastIndexOf('/');return i<0?'':t.rel.slice(0,i)};
   const labelOf=k=>k==='*'?'Alle Stücke':(k?k.split('/').pop():'Einzeldateien');
   const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -997,7 +997,8 @@ function bindSeek(a,seek,cur,dur,onProg){
     bPrev.disabled=!has;bNext.disabled=!has;bStop.disabled=curId===null;
     $('b-shuf').textContent='Shuffle: '+(shuffle?'an':'aus');$('b-shuf').classList.toggle('on',shuffle);$('b-shuf').setAttribute('aria-pressed',shuffle);
     $('b-rep').textContent='Wiederholen: '+(repeat?'an':'aus');$('b-rep').classList.toggle('on',repeat);$('b-rep').setAttribute('aria-pressed',repeat);
-    if(view!==null&&view!=='*'&&!B.tracks.some(x=>dirOf(x)===view))view=null;
+    if(wantV!==null&&view===null&&!q&&(wantV==='*'?B.tracks.length>1:B.tracks.some(x=>dirOf(x)===wantV))){view=wantV;wantV=null}
+    if(view!==null&&view!=='*'&&!B.tracks.some(x=>dirOf(x)===view)&&wantV===null)view=null;
     if(view==='*'&&!has)view=null;
     const sv=cv(),srch=!!q;$('b-qx').hidden=!q;$('b-qplay').hidden=!srch;$('b-back').textContent=srch?'← Zurück':'← Ordner';
     tiles.hidden=sv!==null;vhead.hidden=sv===null;ul.hidden=sv===null;
@@ -1026,7 +1027,7 @@ function bindSeek(a,seek,cur,dur,onProg){
       o.insertAdjacentHTML('beforeend',FOLDER);
       const nm=document.createElement('span');nm.className='t-name';nm.textContent=labelOf(key);
       const c=document.createElement('span');c.className='t-n';c.textContent=cnt(n)+(here?' · aktiv':'');
-      o.append(nm,c);o.onclick=()=>{view=key;ui()};
+      o.append(nm,c);o.onclick=()=>{view=key;keepV();ui()};
       const p=document.createElement('button');p.type='button';p.className='t-play';p.textContent='▶';p.setAttribute('aria-label',labelOf(key)+' abspielen');
       p.onclick=()=>{manual();setScope(key);startQueue()};
       d.append(o,p);tiles.appendChild(d)};
@@ -1034,7 +1035,7 @@ function bindSeek(a,seek,cur,dur,onProg){
     keys.forEach(k=>add(k,g.get(k).length,!!cur&&qScope===k));
   }
   function startQueue(){const q=queue();if(!q.length)return;go(shuffle?rand(q).id:q[0].id)}
-  $('b-back').onclick=()=>{if(q){q='';$('b-q').value=''}else view=null;ui()};
+  $('b-back').onclick=()=>{if(q){q='';$('b-q').value=''}else{view=null;keepV()}ui()};
   let qT=null;$('b-q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{q=e.target.value.trim();ui()},200)});
   $('b-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur()}});
   $('b-qx').onclick=()=>{q='';$('b-q').value='';ui()};
