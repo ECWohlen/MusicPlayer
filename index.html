@@ -473,6 +473,25 @@ function dirBar(){let b=document.getElementById('dirbar');
     b.onclick=()=>{if(dirFail){const e=dirPending[0];if(e)pickDir(e.kind,e.rec)}else window.grantDirs()};document.body.appendChild(b)}
   b.style.display='block';
   b.textContent=dirFail?'📂 Ordner neu wählen: '+dirPending[0].rec.name:'🔒 Musikordner freigeben ('+dirPending.length+')'}
+const cryptic=n=>{const b=String(n).replace(/\.[^.]+$/,'');return /^(msf:|raw:|document:)?\d{4,}$/i.test(b)||/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b)||/^[0-9a-z_\-]{20,}$/i.test(b)&&!/\s/.test(b)&&/\d/.test(b)&&!/[aeiou]{2}/i.test(b)};
+async function id3(file){
+  try{
+    const h=new Uint8Array(await file.slice(0,10).arrayBuffer());
+    if(h[0]!==0x49||h[1]!==0x44||h[2]!==0x33)return null;
+    const ver=h[3],size=((h[6]&127)<<21)|((h[7]&127)<<14)|((h[8]&127)<<7)|(h[9]&127);
+    const b=new Uint8Array(await file.slice(10,10+Math.min(size,600000)).arrayBuffer());
+    const dec=(enc,u)=>{try{return new TextDecoder(enc===1?'utf-16':enc===2?'utf-16be':enc===3?'utf-8':'iso-8859-1').decode(u).replace(/\0+$/,'').replace(/^\uFEFF/,'').trim()}catch(e){return''}};
+    let i=0,title='',artist='';
+    while(i+10<=b.length){
+      const id=String.fromCharCode(b[i],b[i+1],b[i+2],b[i+3]);if(!/^[A-Z0-9]{4}$/.test(id))break;
+      const fs=ver===4?((b[i+4]&127)<<21)|((b[i+5]&127)<<14)|((b[i+6]&127)<<7)|(b[i+7]&127):(b[i+4]<<24|b[i+5]<<16|b[i+6]<<8|b[i+7])>>>0;
+      if(!fs||i+10+fs>b.length)break;
+      if(id==='TIT2'||id==='TPE1'){const t=dec(b[i+10],b.subarray(i+11,i+10+fs));if(id==='TIT2')title=t;else artist=t}
+      i+=10+fs;
+    }
+    return title?(artist?artist+' – '+title:title):null;
+  }catch(e){return null}
+}
 async function scanDir(kind,rec){
   const items=[];
   async function walk(dir,path){for await(const [n,h] of dir.entries()){
@@ -480,7 +499,9 @@ async function scanDir(kind,rec){
     if(items.length%50===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
   await walk(rec.handle,rec.name);
   const files=[];let i=0;
-  for(const it of items){try{const f=await it.h.getFile();f._rel=it.rel;f._dir=rec.id;files.push(f)}catch(e){}
+  for(const it of items){try{const f=await it.h.getFile();f._dir=rec.id;f._n=it.h.name;f._rel=it.rel;
+      if(cryptic(it.h.name)){const t=await id3(f);if(t){f._title=t;f._rel=it.rel.slice(0,it.rel.lastIndexOf('/')+1)+t+(it.h.name.match(/\.[^.]+$/)||[''])[0]}}
+      files.push(f)}catch(e){}
     if(++i%25===0){toast('„'+rec.name+'“ wird gelesen … '+i+' / '+items.length,0);await new Promise(r=>setTimeout(r,0))}}
   addFiles(kind,files);
   toast(files.length+' Stücke aus „'+rec.name+'“ bereit',3500);
@@ -526,7 +547,7 @@ async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)
 function makeTrack(file,rel,name,folder){
   rel=rel||file._rel||file.webkitRelativePath||file.name;
   const parts=rel.split('/');
-  return{id:++uid,name:name||file.name.replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir};
+  return{id:++uid,name:name||file._title||(file._n||file.name).replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir};
 }
 async function collect(dt){
   const out=[],items=[...(dt.items||[])];
@@ -545,7 +566,7 @@ function addFiles(kind,files){
   if(files&&files.length>50)toast(files.length+' Dateien werden gelesen …',2500);
   const list=P[kind].tracks;
   const have=new Set(list.map(t=>t.rel+'|'+t.file.size));
-  const fresh=[...files].filter(f=>AUD.test(f.name)||(f.type||'').startsWith('audio/'))
+  const fresh=[...files].filter(f=>AUD.test(f._n||f.name)||(f.type||'').startsWith('audio/'))
     .map(f=>makeTrack(f)).filter(t=>!have.has(t.rel+'|'+t.file.size))
     .sort((a,b)=>COL.compare(a.rel,b.rel));
   if(kind==='begl'&&IS_ANDROID&&fresh.length&&fresh.every(t=>!t.folder)){
