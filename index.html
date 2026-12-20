@@ -386,6 +386,8 @@ input[type=range]:focus-visible{outline-offset:0}
   <div class="opts" id="b-opts" hidden>
     <button class="btn small" id="b-add" type="button">+ Dateien</button>
     <button class="btn small" id="b-addf" type="button">+ Ordner</button>
+    <button class="btn small" id="b-src" type="button">Quellen prüfen</button>
+    <button class="btn small" id="b-diag" type="button">Tags prüfen</button>
     <button class="btn small" id="b-clear" type="button">Liste leeren</button>
     <span class="count" id="b-count"></span>
   </div>
@@ -627,6 +629,94 @@ async function scanLazy(kind,rec){
     await new Promise(r=>setTimeout(r,0))}
   list.sort((a,b)=>COL.compare(a.rel,b.rel));P[kind].onChange&&P[kind].onChange();saveIdx(rec);
   toast(list.filter(t=>t.dirId===rec.id).length+' Stücke aus „'+rec.name+'“ bereit',3500)}
+async function rereadTags(kind){
+  const L=P[kind].tracks.slice();MC={};try{localStorage.removeItem('eis-meta')}catch(_){}
+  L.forEach(t=>{t.meta=null;t._h=null});let done=0;const recs=new Set();
+  const one=async t=>{try{const f=await ensureFile(t);const m=await readTags(f);t.meta=m;t._h=null;
+      const base=t.path?t.path.split('/').pop().replace(/\.[^.]+$/,''):t.name;const bn=betterName(base,m);
+      if(t.path){t.name=bn||base;t.rel=bn?relWith(t.path,bn):t.path}else if(bn)t.name=bn;
+      if(t.dirId)recs.add(t.dirId)}catch(e){}done++};
+  for(let i=0;i<L.length;i+=6){await Promise.all(L.slice(i,i+6).map(one));
+    toast('Tags werden neu gelesen … '+done+' / '+L.length,0);
+    if(done%120<6)P[kind].onChange&&P[kind].onChange();await new Promise(r=>setTimeout(r,0))}
+  recs.forEach(id=>saveIdx(DIRREC[id]));P[kind].onChange&&P[kind].onChange();
+  toast('Tags neu gelesen: '+L.filter(t=>t.meta&&Object.keys(t.meta).length).length+' von '+L.length+' Stücken haben Angaben',6000)}
+function modal(build){
+  const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:5000;background:rgba(10,20,30,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+  const bx=document.createElement('div');bx.style.cssText='background:#fff;color:#12212e;border-radius:12px;padding:20px;max-width:640px;width:100%;max-height:92vh;overflow:auto;font-size:16px;line-height:1.5';
+  ov.appendChild(bx);document.body.appendChild(ov);build(bx,()=>ov.remove());return ov}
+const mkBtn=(t,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn small';b.textContent=t;b.style.minHeight='46px';b.onclick=fn;return b};
+async function srcDialog(kind){
+  const recs=(await dbAll('dirs')).filter(d=>d.kind===kind),L=()=>P[kind].tracks;
+  modal((bx,close)=>{
+    const h=document.createElement('h3');h.style.margin='0 0 4px';h.textContent='Quellen der Begleitung';bx.appendChild(h);
+    const sub=document.createElement('div');sub.style.cssText='color:#5a6b78;margin-bottom:12px';sub.textContent='Alles in der Liste stammt aus diesen Quellen.';bx.appendChild(sub);
+    const rows=document.createElement('div');bx.appendChild(rows);
+    const armed=(btn,label,fn)=>{let t=0;btn.onclick=()=>{if(!t){btn.textContent='Sicher? Nochmal tippen';t=setTimeout(()=>{t=0;btn.textContent=label},3000);return}clearTimeout(t);t=0;fn()}};
+    const drop=id=>{const l=L();for(let i=l.length-1;i>=0;i--)if(l[i].dirId===id){try{URL.revokeObjectURL(l[i].url)}catch(_){}l.splice(i,1)}};
+    function draw(){
+      rows.textContent='';const copies=L().filter(t=>!t.dirId);
+      const mk=(title,n,note)=>{const r=document.createElement('div');r.style.cssText='border:1px solid #d5dee6;border-radius:10px;padding:12px;margin-bottom:10px';
+        const a=document.createElement('div');a.innerHTML='<b></b> · '+n+' Stücke';a.firstChild.textContent=title;r.appendChild(a);
+        const d=document.createElement('div');d.style.cssText='color:#5a6b78;font-size:14px';d.textContent=note;r.appendChild(d);
+        const out=document.createElement('div');out.style.cssText='margin-top:6px;font-size:15px';r.appendChild(out);
+        const bt=document.createElement('div');bt.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';r.appendChild(bt);rows.appendChild(r);return{out,bt}};
+      recs.forEach(rec=>{
+        const mine=L().filter(t=>t.dirId===rec.id),{out,bt}=mk('📁 '+rec.name,mine.length,'Ordner, der beim Start automatisch gelesen wird');
+        bt.appendChild(mkBtn('Inhalt prüfen',async()=>{
+          out.textContent='Prüfe …';let pm='prompt';try{pm=await rec.handle.queryPermission({mode:'read'})}catch(_){}
+          if(pm!=='granted'){out.textContent='Ordner ist nicht freigegeben. Bitte zuerst den roten Knopf oben tippen.';return}
+          const aud=new Set(),oth={};let dirs=0;
+          const walk=async(d,pa)=>{for await(const [n,hd] of d.entries()){if(hd.kind==='directory'){dirs++;await walk(hd,pa+'/'+n)}else if(AUD.test(n))aud.add(pa+'/'+n);else{const e=(n.match(/\.([^.]+)$/)||[0,'ohne Endung'])[1].toLowerCase();oth[e]=(oth[e]||0)+1}}};
+          try{await walk(rec.handle,rec.name)}catch(e){out.textContent='Fehler beim Lesen: '+(e&&e.message||e);return}
+          const have=new Set(mine.map(t=>t.path)),missing=[...aud].filter(x=>!have.has(x)),extra=mine.filter(t=>!aud.has(t.path));
+          const ot=Object.entries(oth).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>k+' '+v).join(', ');
+          out.textContent='';const li=x=>{const d=document.createElement('div');d.textContent=x;out.appendChild(d)};
+          li('Im Ordner jetzt: '+aud.size+' Audio-Dateien in '+dirs+' Unterordnern. In der App: '+mine.length+'.');
+          if(ot)li('Andere Dateien (nicht angezeigt): '+ot);
+          li(missing.length?'Fehlen in der App: '+missing.length+' (z. B. '+missing.slice(0,3).map(x=>x.split('/').pop()).join(', ')+')':'Es fehlt nichts.');
+          li(extra.length?'In der App, aber nicht mehr im Ordner: '+extra.length+' (z. B. '+extra.slice(0,3).map(t=>t.name).join(', ')+')':'Es steht nichts Überzähliges in der Liste.');
+          if(missing.length||extra.length)li('→ «Neu einlesen» behebt das.')}));
+        bt.appendChild(mkBtn('Neu einlesen',async()=>{
+          drop(rec.id);try{localStorage.removeItem('eis-idx-'+rec.id)}catch(_){}
+          let pm='prompt';try{pm=await rec.handle.queryPermission({mode:'read'})}catch(_){}
+          if(pm!=='granted'){P[kind].onChange&&P[kind].onChange();draw();toast('Ordner nicht freigegeben – roten Knopf tippen',5000);return}
+          close();scanLazy(kind,rec)}));
+        const rm=mkBtn('Entfernen',()=>{});armed(rm,'Entfernen',async()=>{
+          drop(rec.id);await dbReq('dirs','readwrite',o=>o.delete(rec.id));try{localStorage.removeItem('eis-idx-'+rec.id)}catch(_){}
+          for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].rec.id===rec.id)dirPending.splice(i,1);dirBar();
+          recs.splice(recs.indexOf(rec),1);P[kind].onChange&&P[kind].onChange();draw()});
+        bt.appendChild(rm)});
+      if(copies.length){const{bt}=mk('📄 Einzeln hinzugefügte Dateien',copies.length,'Kopien im Gerätespeicher (aus «+ Dateien» oder dem alten Ordner-Import). Sie bleiben, auch wenn der Ordner geändert wird.');
+        const rm=mkBtn('Alle diese Kopien entfernen',()=>{});armed(rm,'Alle diese Kopien entfernen',()=>{
+          const l=L();for(let i=l.length-1;i>=0;i--)if(!l[i].dirId){try{URL.revokeObjectURL(l[i].url)}catch(_){}l.splice(i,1)}
+          save(kind);P[kind].onChange&&P[kind].onChange();draw()});bt.appendChild(rm)}
+      if(!recs.length&&!copies.length){const d=document.createElement('div');d.textContent='Keine Quellen vorhanden.';rows.appendChild(d)}
+    }
+    draw();
+    const r=document.createElement('div');r.style.cssText='display:flex;justify-content:flex-end;margin-top:6px';r.appendChild(mkBtn('Schliessen',close));bx.appendChild(r)})}
+async function diagTags(kind){
+  const L=P[kind].tracks;if(!L.length){toast('Zuerst Musik laden');return}
+  const n=Math.min(40,L.length),sample=[];for(let i=0;i<n;i++)sample.push(L[Math.floor(i*L.length/n)]);
+  const st={},c={ti:0,ar:0,ge:0,yr:0},ex=[];const bump=k=>st[k]=(st[k]||0)+1;
+  toast('Prüfe '+n+' Stücke …',0);
+  for(const t of sample){try{
+    const f=await ensureFile(t);const h=new Uint8Array(await f.slice(0,12).arrayBuffer()),tl=new Uint8Array(await f.slice(Math.max(0,f.size-128)).arrayBuffer());
+    const A=(b,i,z)=>String.fromCharCode(...b.subarray(i,i+z));let k;
+    if(A(h,0,3)==='ID3')k='MP3 mit ID3v2-Tag (v2.'+h[3]+')';else if(A(h,4,4)==='ftyp')k='M4A/AAC (Tags nicht lesbar)';else if(A(h,0,4)==='fLaC')k='FLAC (Tags nicht lesbar)';else if(A(h,0,4)==='OggS')k='OGG (Tags nicht lesbar)';else if(A(h,0,4)==='RIFF')k='WAV (keine Tags)';else if(A(tl,0,3)==='TAG')k='MP3 mit ID3v1-Tag';else k='ohne erkennbaren Tag';
+    bump(k);const m=await readTags(f);for(const x in c)if(m[x])c[x]++;
+    if(!m.ti&&ex.length<3)ex.push((t.path||t.rel).split('/').pop()+' → '+k)}catch(e){bump('nicht lesbar ('+(e&&e.message==='perm'?'Ordner nicht freigegeben':'Fehler')+')')}}
+  document.getElementById('toast')&&(document.getElementById('toast').hidden=true);
+  const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:5000;background:rgba(10,20,30,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+  const bx=document.createElement('div');bx.style.cssText='background:#fff;color:#12212e;border-radius:12px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto;font-size:16px;line-height:1.5';
+  const pct=x=>Math.round(100*x/n)+' %';
+  bx.innerHTML='<h3 style="margin:0 0 8px">Tag-Prüfung ('+n+' Stücke aus '+L.length+')</h3><div><b>Dateien:</b></div><ul style="margin:4px 0 10px;padding-left:20px">'+Object.keys(st).map(k=>'<li>'+k+': '+st[k]+'</li>').join('')+'</ul>'
+   +'<div><b>Gefundene Angaben:</b> Titel '+pct(c.ti)+' · Interpret '+pct(c.ar)+' · Genre '+pct(c.ge)+' · Jahr '+pct(c.yr)+'</div>'
+   +(ex.length?'<div style="margin-top:8px"><b>Beispiele ohne Titel:</b><br>'+ex.map(e=>e.replace(/</g,'&lt;')).join('<br>')+'</div>':'')
+   +'<div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"></div>';
+  const row=bx.lastChild,mkb=(t,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn small';b.textContent=t;b.style.minHeight='48px';b.onclick=fn;row.appendChild(b)};
+  mkb('Alle Tags neu einlesen',()=>{ov.remove();rereadTags(kind)});mkb('Schliessen',()=>ov.remove());
+  ov.appendChild(bx);document.body.appendChild(ov)}
 async function scanDir(kind,rec){
   if(kind==='begl')return scanLazy(kind,rec);
   const items=[];
@@ -758,6 +848,8 @@ function wirePanel(kind,pre){
   pn.addEventListener('dragover',e=>{e.preventDefault();if(!op.hidden)pn.classList.add('drag')});
   pn.addEventListener('dragleave',e=>{if(!pn.contains(e.relatedTarget))pn.classList.remove('drag')});
   pn.addEventListener('drop',async e=>{e.preventDefault();pn.classList.remove('drag');if(op.hidden)return;addFiles(kind,await collect(e.dataTransfer));setOpen(false)});
+  if($(pre+'-src'))$(pre+'-src').onclick=()=>{setOpen(false);srcDialog(kind)};
+  if($(pre+'-diag'))$(pre+'-diag').onclick=()=>{setOpen(false);diagTags(kind)};
   const cb=$(pre+'-clear');let armed=0;
   cb.onclick=()=>{
     if(!P[kind].tracks.length)return;
@@ -1033,14 +1125,14 @@ function bindSeek(a,seek,cur,dur,onProg){
   let curId=null,shuffle=false,repeat=true,played=new Set(),hist=[];
   let view=null,qScope='*',wantV=null;try{wantV=localStorage.getItem('eis-bview')||null}catch(_){}
   const keepV=()=>{wantV=null;try{localStorage.setItem('eis-bview',view===null?'':view)}catch(_){}};
-  const dirOf=t=>{const i=t.rel.lastIndexOf('/');return i<0?'':t.rel.slice(0,i)};
+  const dirOf=t=>{const i=t.rel.lastIndexOf('/');return (t.dirId?t.dirId+'§':'')+(i<0?'':t.rel.slice(0,i))};
   let grp='dir';try{grp=localStorage.getItem('eis-bgrp')||'dir'}catch(_){}
   const GK={
     s:t=>String((t.meta&&t.meta.ge)||'').split(';')[0].trim()||'Ohne Stil',
     d:t=>{const y=+(t.meta&&t.meta.yr);return y>=1900&&y<2100?Math.floor(y/10)*10+'er':'Ohne Jahr'},
     a:t=>String((t.meta&&t.meta.ar)||'').split(';')[0].trim()||'Ohne Interpret'};
   const GN={dir:'Ordner',s:'Stil',d:'Jahrzehnt',a:'Interpret'};
-  const labelOf=k=>k==='*'?'Alle Stücke':(k&&k[0]==='@'?k.slice(3):(k?k.split('/').pop():'Einzeldateien'));
+  const labelOf=k=>k==='*'?'Alle Stücke':(k&&k[0]==='@'?k.slice(3):(k?k.replace(/^[^§]*§/,'').split('/').pop():'Einzeldateien'));
   const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const matchQ=(t,qq)=>{const w=norm(qq).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=t._h||(t._h=norm(t.name+' '+t.rel+' '+Object.values(t.meta||{}).join(' ')));return w.every(x=>h.includes(x))};
   const inScope=(t,sc)=>sc==='*'||(sc&&sc[0]==='?'?matchQ(t,sc.slice(1)):(sc&&sc[0]==='@'?GK[sc[1]](t)===sc.slice(3):dirOf(t)===sc));
@@ -1097,7 +1189,7 @@ function bindSeek(a,seek,cur,dur,onProg){
     const cur=B.tracks.find(x=>x.id===curId);
     const add=(key,n,here)=>{
       const d=document.createElement('div');d.className='tile'+(here?' cur':'');
-      const o=document.createElement('button');o.type='button';o.className='t-open';o.title=key==='*'?'':key;
+      const o=document.createElement('button');o.type='button';o.className='t-open';o.title=key==='*'?'':labelOf(key);
       o.insertAdjacentHTML('beforeend',FOLDER);
       const nm=document.createElement('span');nm.className='t-name';nm.textContent=labelOf(key);
       const c=document.createElement('span');c.className='t-n';c.textContent=cnt(n)+(here?' · aktiv':'');
