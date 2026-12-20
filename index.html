@@ -552,8 +552,8 @@ async function metaRun(kind){
   try{
     for(;;){
       const list=P[kind].tracks;
-      for(const t of list)if(!t.meta){const c=MC[t.rel+'|'+t.file.size];if(c!==undefined){t.meta=c||{};t._h=null}}
-      const todo=list.filter(t=>!t.meta);if(!todo.length)break;
+      for(const t of list)if(!t.meta&&t.file){const c=MC[t.rel+'|'+t.file.size];if(c!==undefined){t.meta=c||{};t._h=null}}
+      const todo=list.filter(t=>!t.meta&&t.file);if(!todo.length)break;
       let n=0;
       for(let i=0;i<todo.length;i+=4){
         await Promise.all(todo.slice(i,i+4).map(async t=>{const m=await readTags(t.file);t.meta=m;t._h=null;if(m.ti&&cryptic(t.name))t.name=m.ar?m.ar+' – '+m.ti:m.ti;MC[t.rel+'|'+t.file.size]=Object.keys(m).length?m:0}));
@@ -564,7 +564,63 @@ async function metaRun(kind){
       saveMC();P[kind].onChange&&P[kind].onChange()}
   }finally{metaBusy=false;if(q)q.placeholder=ph||'🔍 Suche: ABBA, Jahr …'}
 }
+/* ---------- Schnellstart: Index-Cache + Dateien erst beim Abspielen öffnen (Begleitung) ---------- */
+const DIRREC={},LOADED=[];
+const lazyTrack=(rec,path,size,name,meta,rel)=>{const base=path.split('/').pop().replace(/\.[^.]+$/,'');const r=rel||path,pp=r.split('/');
+  return{id:++uid,name:name||base,folder:pp.length>1?pp[pp.length-2]:'',rel:r,path,size:size||0,meta:meta===0?{}:(meta||null),dirId:rec.id,lazy:true}};
+function saveIdx(rec){try{
+  const f=P.begl.tracks.filter(t=>t.dirId===rec.id&&t.size).map(t=>{const base=t.path.split('/').pop().replace(/\.[^.]+$/,'');
+    return[t.path,t.size,t.name!==base?t.name:null,t.meta?(Object.keys(t.meta).length?t.meta:0):null,t.rel!==t.path?t.rel:null]});
+  localStorage.setItem('eis-idx-'+rec.id,JSON.stringify({v:1,f}))}catch(e){}}
+function showCached(kind,rec){
+  DIRREC[rec.id]=rec;const list=P[kind].tracks;if(list.some(t=>t.dirId===rec.id))return 0;
+  let c=null;try{c=JSON.parse(localStorage.getItem('eis-idx-'+rec.id)||'null')}catch(_){}
+  if(!c||!c.f||!c.f.length)return 0;
+  const ts=c.f.map(([p,sz,n,m,r])=>lazyTrack(rec,p,sz,n,m,r));
+  list.push(...ts);list.sort((a,b)=>COL.compare(a.rel,b.rel));
+  P[kind].onChange&&P[kind].onChange();return ts.length}
+async function ensureFile(t){
+  if(t.file)return t.file;
+  const rec=DIRREC[t.dirId];if(!rec)throw new Error('nodir');
+  let pm='prompt';try{pm=await rec.handle.queryPermission({mode:'read'})}catch(_){}
+  if(pm!=='granted'){try{pm=await rec.handle.requestPermission({mode:'read'})}catch(_){}}
+  if(pm!=='granted')throw new Error('perm');
+  const seg=t.path.split('/').slice(1);let d=rec.handle;
+  for(const x of seg.slice(0,-1))d=await d.getDirectoryHandle(x);
+  const f=await(await d.getFileHandle(seg[seg.length-1])).getFile();
+  t.file=f;t.url=URL.createObjectURL(f);if(f.size!==t.size){t.size=f.size;t.meta=null;t._h=null}
+  LOADED.push(t);
+  while(LOADED.length>6){const o=LOADED.shift();if(o!==t){try{URL.revokeObjectURL(o.url)}catch(_){}o.file=null;o.url=null}}
+  return f}
+async function scanLazy(kind,rec){
+  DIRREC[rec.id]=rec;showCached(kind,rec);
+  const list=P[kind].tracks,items=[];
+  async function walk(dir,path){for await(const [n,h] of dir.entries()){
+    if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n))items.push({h,rel:path+'/'+n});
+    if(items.length%100===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
+  await walk(rec.handle,rec.name);
+  const seen=new Set(items.map(i=>i.rel)),have=new Map();
+  list.forEach(t=>{if(t.dirId===rec.id)have.set(t.path,t)});
+  let gone=0;for(const [pth,t] of have)if(!seen.has(pth)&&!t.file){const i=list.indexOf(t);if(i>=0){list.splice(i,1);gone++}}
+  const fresh=items.filter(i=>!have.has(i.rel));
+  const nt=fresh.map(i=>{const t=lazyTrack(rec,i.rel);t._h0=i.h;return t});
+  if(nt.length){list.push(...nt);list.sort((a,b)=>COL.compare(a.rel,b.rel))}
+  P[kind].onChange&&P[kind].onChange();
+  if(!nt.length){saveIdx(rec);toast(have.size-gone+' Stücke aus „'+rec.name+'“ bereit'+(gone?' ('+gone+' entfernt)':''),3000);return}
+  let done=0;
+  const fill=async t=>{try{const f=await t._h0.getFile();t.size=f.size;const m=await readTags(f);t.meta=m;t._h=null;
+      const nm=t._h0.name;if(cryptic(nm)&&m.ti){t.name=m.ar?m.ar+' – '+m.ti:m.ti;const i=t.path.lastIndexOf('/');t.rel=t.path.slice(0,i+1)+t.name+(nm.match(/\.[^.]+$/)||[''])[0]}}catch(e){}
+    t._h0=null;done++};
+  for(let i=0;i<nt.length;i+=8){
+    await Promise.all(nt.slice(i,i+8).map(fill));
+    toast('„'+rec.name+'“: '+nt.length+' neue Stücke, Details '+done+' / '+nt.length+' (schon abspielbar)',0);
+    if(done%80<8){list.sort((a,b)=>COL.compare(a.rel,b.rel));P[kind].onChange&&P[kind].onChange()}
+    if(done%160<8)saveIdx(rec);
+    await new Promise(r=>setTimeout(r,0))}
+  list.sort((a,b)=>COL.compare(a.rel,b.rel));P[kind].onChange&&P[kind].onChange();saveIdx(rec);
+  toast(list.filter(t=>t.dirId===rec.id).length+' Stücke aus „'+rec.name+'“ bereit',3500)}
 async function scanDir(kind,rec){
+  if(kind==='begl')return scanLazy(kind,rec);
   const items=[];
   async function walk(dir,path){for await(const [n,h] of dir.entries()){
     if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n))items.push({h,rel:path+'/'+n});
@@ -604,6 +660,7 @@ async function pickDir(kind,wasRec){
 async function loadDirs(kind){
   if(!DIRS)return;
   const all=(await dbAll('dirs')).filter(d=>d.kind===kind);
+  if(kind==='begl')all.forEach(d=>showCached(kind,d));
   for(const d of all){
     let p='prompt';try{p=await d.handle.queryPermission({mode:'read'})}catch(e){}
     if(p==='granted'){try{await scanDir(kind,d)}catch(e){toast('Ordner „'+d.name+'“ nicht lesbar',6000)}}
@@ -621,7 +678,7 @@ window.grantDirs=function(){
       if(bad){dirFail=true;toast('Freigabe nicht erteilt ('+why+'). Bitte „Ordner neu wählen“ tippen.',9000)}
       dirBar()});
 };
-async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)if(d.kind===kind)await dbReq('dirs','readwrite',o=>o.delete(d.id));for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].kind===kind)dirPending.splice(i,1);dirBar()}
+async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)if(d.kind===kind){await dbReq('dirs','readwrite',o=>o.delete(d.id));try{localStorage.removeItem('eis-idx-'+d.id)}catch(_){}}for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].kind===kind)dirPending.splice(i,1);dirBar()}
 
 /* ---------- Dateien einsammeln ---------- */
 function makeTrack(file,rel,name,folder){
@@ -645,7 +702,7 @@ const IS_ANDROID=/Android/i.test(navigator.userAgent||'');
 function addFiles(kind,files,sortAll){
   if(!sortAll&&files&&files.length>50)toast(files.length+' Dateien werden gelesen …',2500);
   const list=P[kind].tracks;
-  const have=new Set(list.map(t=>t.rel+'|'+t.file.size));
+  const have=new Set(list.map(t=>t.rel+'|'+(t.file?t.file.size:t.size)));
   const fresh=[...files].filter(f=>AUD.test(f._n||f.name)||(f.type||'').startsWith('audio/'))
     .map(f=>makeTrack(f)).filter(t=>!have.has(t.rel+'|'+t.file.size))
     .sort((a,b)=>COL.compare(a.rel,b.rel));
@@ -704,6 +761,7 @@ function wirePanel(kind,pre){
 const WF=new Map();
 async function waveFor(t){
   if(WF.has(t.id))return WF.get(t.id);
+  if(!t.file)return null;
   let url=null;
   try{
     const buf=await t.file.arrayBuffer();
@@ -1055,7 +1113,11 @@ function bindSeek(a,seek,cur,dur,onProg){
     manual();
     const t=B.tracks.find(x=>x.id===id);if(!t)return;
     if(!fromHist&&curId!==null&&curId!==id)hist.push(curId);
-    curId=id;played.add(id);a.src=t.url;a.currentTime=0;a.play().catch(()=>{});ui();
+    curId=id;played.add(id);
+    if(t.url){a.src=t.url;a.currentTime=0;a.play().catch(()=>{});ui();return}
+    ui();
+    ensureFile(t).then(()=>{if(curId!==id)return;a.src=t.url;a.currentTime=0;a.play().catch(()=>{});ui()})
+      .catch(e=>{const perm=e&&e.message==='perm';toast(perm?'Ordner nicht freigegeben – roten Knopf oben tippen':'Datei nicht gefunden: '+t.name,5000);if(!perm&&curId===id)setTimeout(()=>{if(curId===id)next()},900)})
   }
   function pickNext(){
     const q=queue(),n=q.length;if(!n)return null;
