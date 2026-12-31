@@ -55,6 +55,7 @@ button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid va
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .head .srch{flex:1 1 0;min-width:0}
 .begl .head .sub{display:none}
+.kuer .head .sub{display:none}
 .ht{display:flex;flex-direction:column;gap:4px;min-width:0}
 .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--row);border:2px dashed var(--acc);border-radius:8px;padding:8px}
 .opts .count{margin-left:auto;font-size:14px;color:var(--muted)}
@@ -153,6 +154,16 @@ button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid va
 .seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .tiles{flex:1;min-height:90px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));grid-auto-rows:min-content;gap:8px}
 .tiles .empty{grid-column:1/-1}
+.ktiles{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:2px;scrollbar-width:none}
+.ktiles::-webkit-scrollbar{display:none}
+.kt{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;max-width:220px;padding:6px 14px;border:2px solid var(--line);background:var(--row);border-radius:12px;color:var(--ink);font-family:var(--display);font-weight:600;font-size:17px}
+.kt svg{width:22px;height:22px;color:var(--acc);flex:none}
+.kt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kt small{font-family:inherit;font-weight:400;font-size:13px;color:var(--muted)}
+.kt.on{border-color:var(--acc);background:var(--soft)}
+.kt.act::after{content:'';width:9px;height:9px;border-radius:50%;background:var(--acc);flex:none}
+.ktiles .empty{align-self:center;font-size:14px;color:var(--muted);white-space:nowrap}
+#k-count{display:none}
 .tile{position:relative;border:1px solid var(--line);background:var(--row);border-radius:10px}
 .tile.cur{border-color:var(--acc);background:var(--soft)}
 .tile:hover{border-color:var(--acc)}
@@ -344,7 +355,7 @@ input[type=range]:focus-visible{outline-offset:0}
 </div>
 <main class="grid">
 <section class="panel kuer" id="p-kuer" aria-label="Kürmusik">
-  <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
+  <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><div class="ktiles" id="k-tiles" role="tablist" aria-label="Kür-Ordner"></div><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
   <div class="opts" id="k-opts" hidden>
     <button class="btn small" id="k-add" type="button">+ Dateien</button>
     <button class="btn small" id="k-addf" type="button">+ Ordner</button>
@@ -368,9 +379,7 @@ input[type=range]:focus-visible{outline-offset:0}
     <button class="btn" id="k-stop" disabled>■ Stopp</button>
     <button class="btn" id="k-fade" disabled>Ausblenden</button>
   </div>
-  <div class="vhead" id="k-vhead" hidden><button class="btn small" id="k-back" type="button">← Ordner</button><strong id="k-vname"></strong><span class="count" id="k-vcount"></span></div>
-  <div class="tiles" id="k-tiles" aria-label="Kür-Ordner"></div>
-  <ul class="list" id="k-list" aria-label="Kürmusik Liste" hidden></ul>
+  <ul class="list" id="k-list" aria-label="Kürmusik Liste"></ul>
   <input type="file" id="k-files" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple hidden>
   <input type="file" id="k-folder" webkitdirectory multiple hidden>
 </section>
@@ -1022,34 +1031,28 @@ function bindSeek(a,seek,cur,dur,onProg){
   const playing=()=>cur!==null&&!a.paused&&!a.ended;
   const midPause=()=>cur!==null&&a.paused&&!a.ended&&a.currentTime>0&&!finished;
   let kview=null,wantK=null,KHID=[];
-  try{wantK=localStorage.getItem('eis-kdir')||null;KHID=JSON.parse(localStorage.getItem('eis-khid')||'[]')}catch(_){}
+  try{{const v=localStorage.getItem('eis-kdir');wantK=v&&v[0]==='#'?v.slice(1):null}KHID=JSON.parse(localStorage.getItem('eis-khid')||'[]')}catch(_){}
   const KFOLDER='<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   const kdOf=t=>{const i=t.rel.indexOf('/');return i<0?'':t.rel.slice(0,i)};
   const kdLab=k=>k||'Einzeldateien';
-  const keepK=()=>{wantK=null;try{localStorage.setItem('eis-kdir',kview===null?'':kview)}catch(_){}};
+  const keepK=()=>{wantK=null;try{localStorage.setItem('eis-kdir','#'+(kview===null?'':kview))}catch(_){}};
   const kGroups=()=>{const g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});CF.kuer.forEach(n=>{if(!g.has(n))g.set(n,0)});return g};
   const kSorted=g=>[...g.keys()].sort((x,y)=>kdLab(x).localeCompare(kdLab(y),'de',{numeric:true}));
   const kcnt=n=>n+(n===1?' Stück':' Stücke');
   function kRender(curTrack){
-    const g=kGroups(),keys=kSorted(g).filter(k=>!KHID.includes(k)),tiles=$('k-tiles'),vh=$('k-vhead'),ul=$('k-list');
-    if(wantK&&kview===null&&keys.includes(wantK)){kview=wantK;wantK=null}
-    if(kview!==null&&wantK===null&&!keys.includes(kview))kview=null;
-    const noData=!g.size;
-    tiles.hidden=kview!==null||noData;vh.hidden=kview===null;ul.hidden=!(kview!==null||noData);
+    const g=kGroups(),keys=kSorted(g).filter(k=>!KHID.includes(k)),tiles=$('k-tiles');
+    if(wantK!==null&&keys.includes(wantK)){kview=wantK;wantK=null}
+    if(kview===null||!keys.includes(kview))kview=keys.length?keys[0]:null
     tiles.textContent='';
-    if(kview===null&&!noData){
-      if(!keys.length){const d=document.createElement('div');d.className='empty';d.textContent='Alle Ordner sind ausgeblendet. Unter „Optionen“ → „Sichtbare Ordner“ wählen.';tiles.appendChild(d)}
-      const ck=curTrack?kdOf(curTrack):null;
-      keys.forEach(k=>{
-        const here=ck!==null&&ck===k,d=document.createElement('div');d.className='tile'+(here?' cur':'');
-        const o=document.createElement('button');o.type='button';o.className='t-open';o.insertAdjacentHTML('beforeend',KFOLDER);
-        const nm=document.createElement('span');nm.className='t-name';nm.textContent=kdLab(k);
-        const c=document.createElement('span');c.className='t-n';c.textContent=kcnt(g.get(k))+(here?' · aktiv':'');
-        o.append(nm,c);o.onclick=()=>{kview=k;keepK();ui()};d.appendChild(o);tiles.appendChild(d)})}
-    const items=kview===null?(noData?K.tracks:[]):K.tracks.filter(x=>kdOf(x)===kview);
-    if(kview!==null){$('k-vname').textContent=kdLab(kview);$('k-vcount').textContent=kcnt(items.length)}
-    return items}
-  $('k-back').onclick=()=>{kview=null;keepK();ui()};
+    if(!g.size){}else if(!keys.length){const d=document.createElement('div');d.className='empty';d.textContent='Alle Ordner ausgeblendet (Optionen → Sichtbare Ordner)';tiles.appendChild(d)}
+    const ck=curTrack?kdOf(curTrack):null;
+    keys.forEach(k=>{
+      const b=document.createElement('button');b.type='button';b.className='kt'+(k===kview?' on':'')+(ck!==null&&ck===k?' act':'');b.setAttribute('role','tab');b.setAttribute('aria-selected',k===kview);
+      b.insertAdjacentHTML('beforeend',KFOLDER);
+      const nm=document.createElement('span');nm.textContent=kdLab(k);const c=document.createElement('small');c.textContent=g.get(k);
+      b.append(nm,c);b.onclick=()=>{kview=k;keepK();ui()};tiles.appendChild(b);
+      if(k===kview)requestAnimationFrame(()=>{try{b.scrollIntoView({block:'nearest',inline:'nearest'})}catch(_){}})});
+    return kview===null?(g.size?[]:K.tracks):K.tracks.filter(x=>kdOf(x)===kview)}
   $('k-vis').onclick=()=>modal((bx,close)=>{
     const h=document.createElement('h3');h.style.margin='0 0 4px';h.textContent='Sichtbare Ordner – Kür';bx.appendChild(h);
     const sub=document.createElement('div');sub.style.cssText='color:#5a6b78;margin-bottom:12px';sub.textContent='Nur angehakte Ordner erscheinen als Kachel. Ausgeblendete Stücke bleiben gespeichert.';bx.appendChild(sub);
