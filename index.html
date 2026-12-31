@@ -52,7 +52,9 @@ button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid va
 .panel{--acc:var(--kuer);--soft:var(--kuer-soft);min-width:0;min-height:0;display:flex;flex-direction:column;gap:14px;background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--acc);border-radius:10px;padding:16px}
 .panel.begl{--acc:var(--begl);--soft:var(--begl-soft)}
 .panel.drag{outline:3px dashed var(--acc);outline-offset:-6px}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.head .srch{flex:1 1 0;min-width:0}
+.begl .head .sub{display:none}
 .ht{display:flex;flex-direction:column;gap:4px;min-width:0}
 .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--row);border:2px dashed var(--acc);border-radius:8px;padding:8px}
 .opts .count{margin-left:auto;font-size:14px;color:var(--muted)}
@@ -342,10 +344,11 @@ input[type=range]:focus-visible{outline-offset:0}
 </div>
 <main class="grid">
 <section class="panel kuer" id="p-kuer" aria-label="Kürmusik">
-  <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><select id="k-dir" class="dsel" aria-label="Ordner wählen" hidden></select><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
+  <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
   <div class="opts" id="k-opts" hidden>
     <button class="btn small" id="k-add" type="button">+ Dateien</button>
     <button class="btn small" id="k-addf" type="button">+ Ordner</button>
+    <button class="btn small" id="k-vis" type="button">👁 Sichtbare Ordner</button>
     <button class="btn small" id="k-cf" type="button">📁 Eigene Ordner</button>
     <button class="btn small" id="k-src" type="button">Quellen prüfen</button>
     <button class="btn small" id="k-mkb" type="button">Marker bearbeiten</button>
@@ -365,8 +368,9 @@ input[type=range]:focus-visible{outline-offset:0}
     <button class="btn" id="k-stop" disabled>■ Stopp</button>
     <button class="btn" id="k-fade" disabled>Ausblenden</button>
   </div>
-  <div class="vol"><label for="k-vol">Lautstärke</label><input type="range" id="k-vol" min="0" max="1" step="0.01" value="1"></div>
-  <ul class="list" id="k-list" aria-label="Kürmusik Liste"></ul>
+  <div class="vhead" id="k-vhead" hidden><button class="btn small" id="k-back" type="button">← Ordner</button><strong id="k-vname"></strong><span class="count" id="k-vcount"></span></div>
+  <div class="tiles" id="k-tiles" aria-label="Kür-Ordner"></div>
+  <ul class="list" id="k-list" aria-label="Kürmusik Liste" hidden></ul>
   <input type="file" id="k-files" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple hidden>
   <input type="file" id="k-folder" webkitdirectory multiple hidden>
 </section>
@@ -384,7 +388,7 @@ input[type=range]:focus-visible{outline-offset:0}
 </aside>
 
 <section class="panel begl" id="p-begl" aria-label="Begleitmusik">
-  <div class="head"><div class="ht"><h2>Begleitung</h2><span class="sub">Ordner wählen, dann fortlaufend bis Pause oder Stopp</span></div><button class="btn small" id="b-optb" type="button" aria-expanded="false" aria-controls="b-opts">⚙ Optionen</button></div>
+  <div class="head"><div class="ht"><h2>Begleitung</h2><span class="sub">Ordner wählen, dann fortlaufend bis Pause oder Stopp</span></div><div class="srch" id="b-srch"><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Suchen …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button><button class="ib" id="b-mic" type="button" aria-label="Sprachsuche" title="Sprachsuche">🎤</button></div><button class="btn small" id="b-optb" type="button" aria-expanded="false" aria-controls="b-opts">⚙ Optionen</button></div>
   <div class="opts" id="b-opts" hidden>
     <button class="btn small" id="b-add" type="button">+ Dateien</button>
     <button class="btn small" id="b-addf" type="button">+ Ordner</button>
@@ -408,8 +412,6 @@ input[type=range]:focus-visible{outline-offset:0}
   <div class="ctl">
     <button class="btn small" id="b-shuf" aria-pressed="false">Shuffle: aus</button>
     <button class="btn small on" id="b-rep" aria-pressed="true">Wiederholen: an</button>
-    <div class="srch" id="b-srch"><input id="b-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Suche: ABBA, Jahr …" aria-label="Begleitmusik suchen"><button class="ib" id="b-qx" type="button" aria-label="Suche löschen" hidden>✕</button><button class="ib" id="b-mic" type="button" aria-label="Sprachsuche" title="Sprachsuche">🎤</button></div>
-    <div class="vol" style="flex:1 1 100%;min-width:0"><label for="b-vol">Lautstärke</label><input type="range" id="b-vol" min="0" max="1" step="0.01" value="1"></div>
   </div>
   <div class="vhead" id="b-vhead" hidden>
     <button class="btn small" id="b-back" type="button">← Ordner</button>
@@ -575,7 +577,7 @@ async function metaRun(kind){
         if(n%80<4){saveMC();P[kind].onChange&&P[kind].onChange()}
         await new Promise(r=>setTimeout(r,0))}
       saveMC();P[kind].onChange&&P[kind].onChange()}
-  }finally{metaBusy=false;if(q)q.placeholder=ph||'🔍 Suche: ABBA, Jahr …'}
+  }finally{metaBusy=false;if(q)q.placeholder=ph||'🔍 Suchen …'}
 }
 /* ---------- Schnellstart: Index-Cache + Dateien erst beim Abspielen öffnen (Begleitung) ---------- */
 const DIRREC={},LOADED=[];
@@ -953,7 +955,7 @@ function bindSeek(a,seek,cur,dur,onProg){
 (function(){
   const kind='kuer',K=P.kuer,a=new Audio();a.preload='auto';
   let sel=null,cur=null,finished=false,fading=null;
-  const kv=()=>+$('k-vol').value,out=Mix.reg(a,kv);
+  const kv=()=>1,out=Mix.reg(a,kv);
   const ul=$('k-list'),st=$('k-state'),stT=$('k-status'),title=$('k-title');
   const bStart=$('k-start'),bPause=$('k-pause'),bStop=$('k-stop'),bFade=$('k-fade');
   const wk=mkWave($('k-now'));
@@ -1019,21 +1021,46 @@ function bindSeek(a,seek,cur,dur,onProg){
   const find=id=>K.tracks.find(t=>t.id===id);
   const playing=()=>cur!==null&&!a.paused&&!a.ended;
   const midPause=()=>cur!==null&&a.paused&&!a.ended&&a.currentTime>0&&!finished;
-  let fdir='*',wantK='*';try{wantK=localStorage.getItem('eis-kdir')||'*'}catch(_){}fdir=wantK;
+  let kview=null,wantK=null,KHID=[];
+  try{wantK=localStorage.getItem('eis-kdir')||null;KHID=JSON.parse(localStorage.getItem('eis-khid')||'[]')}catch(_){}
+  const KFOLDER='<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   const kdOf=t=>{const i=t.rel.indexOf('/');return i<0?'':t.rel.slice(0,i)};
-  const kdLab=k=>k==='*'?'Alle Ordner':(k?k.split('/').pop():'Einzeldateien');
-  let kmulti=false;
-  function dirSel(){
-    const d=$('k-dir'),g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});CF.kuer.forEach(n=>{if(!g.has(n))g.set(n,0)});
-    const keys=[...g.keys()].sort((x,y)=>kdLab(x).localeCompare(kdLab(y),'de',{numeric:true}));
-    fdir=g.has(wantK)?wantK:(keys.length?keys[0]:'*');
-    kmulti=false;d.hidden=!K.tracks.length&&!CF.kuer.length;
-    const sig=keys.map(k=>k+'#'+g.get(k)).join('|')+'@'+fdir;
-    if(d.dataset.sig!==sig){d.dataset.sig=sig;d.textContent='';
-      const add=(k,n)=>{const o=document.createElement('option');o.value=k;o.textContent=kdLab(k)+' ('+n+')';d.appendChild(o)};
-      keys.forEach(k=>add(k,g.get(k)));d.value=fdir}
-    return fdir}
-  $('k-dir').onchange=e=>{fdir=wantK=e.target.value;try{localStorage.setItem('eis-kdir',fdir)}catch(_){}ui()};
+  const kdLab=k=>k||'Einzeldateien';
+  const keepK=()=>{wantK=null;try{localStorage.setItem('eis-kdir',kview===null?'':kview)}catch(_){}};
+  const kGroups=()=>{const g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});CF.kuer.forEach(n=>{if(!g.has(n))g.set(n,0)});return g};
+  const kSorted=g=>[...g.keys()].sort((x,y)=>kdLab(x).localeCompare(kdLab(y),'de',{numeric:true}));
+  const kcnt=n=>n+(n===1?' Stück':' Stücke');
+  function kRender(curTrack){
+    const g=kGroups(),keys=kSorted(g).filter(k=>!KHID.includes(k)),tiles=$('k-tiles'),vh=$('k-vhead'),ul=$('k-list');
+    if(wantK&&kview===null&&keys.includes(wantK)){kview=wantK;wantK=null}
+    if(kview!==null&&wantK===null&&!keys.includes(kview))kview=null;
+    const noData=!g.size;
+    tiles.hidden=kview!==null||noData;vh.hidden=kview===null;ul.hidden=!(kview!==null||noData);
+    tiles.textContent='';
+    if(kview===null&&!noData){
+      if(!keys.length){const d=document.createElement('div');d.className='empty';d.textContent='Alle Ordner sind ausgeblendet. Unter „Optionen“ → „Sichtbare Ordner“ wählen.';tiles.appendChild(d)}
+      const ck=curTrack?kdOf(curTrack):null;
+      keys.forEach(k=>{
+        const here=ck!==null&&ck===k,d=document.createElement('div');d.className='tile'+(here?' cur':'');
+        const o=document.createElement('button');o.type='button';o.className='t-open';o.insertAdjacentHTML('beforeend',KFOLDER);
+        const nm=document.createElement('span');nm.className='t-name';nm.textContent=kdLab(k);
+        const c=document.createElement('span');c.className='t-n';c.textContent=kcnt(g.get(k))+(here?' · aktiv':'');
+        o.append(nm,c);o.onclick=()=>{kview=k;keepK();ui()};d.appendChild(o);tiles.appendChild(d)})}
+    const items=kview===null?(noData?K.tracks:[]):K.tracks.filter(x=>kdOf(x)===kview);
+    if(kview!==null){$('k-vname').textContent=kdLab(kview);$('k-vcount').textContent=kcnt(items.length)}
+    return items}
+  $('k-back').onclick=()=>{kview=null;keepK();ui()};
+  $('k-vis').onclick=()=>modal((bx,close)=>{
+    const h=document.createElement('h3');h.style.margin='0 0 4px';h.textContent='Sichtbare Ordner – Kür';bx.appendChild(h);
+    const sub=document.createElement('div');sub.style.cssText='color:#5a6b78;margin-bottom:12px';sub.textContent='Nur angehakte Ordner erscheinen als Kachel. Ausgeblendete Stücke bleiben gespeichert.';bx.appendChild(sub);
+    const g=kGroups(),keys=kSorted(g);
+    if(!keys.length){const d=document.createElement('div');d.textContent='Noch keine Ordner vorhanden.';bx.appendChild(d)}
+    keys.forEach(k=>{const lab=document.createElement('label');lab.style.cssText='display:flex;align-items:center;gap:14px;min-height:56px;border:1px solid #d5dee6;border-radius:10px;padding:8px 14px;margin-bottom:8px;font-size:18px';
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=!KHID.includes(k);cb.style.cssText='width:28px;height:28px;flex:none';
+      cb.onchange=()=>{KHID=KHID.filter(x=>x!==k);if(!cb.checked)KHID.push(k);try{localStorage.setItem('eis-khid',JSON.stringify(KHID))}catch(_){}ui()};
+      const t=document.createElement('span');t.style.flex='1';t.textContent=kdLab(k);const n=document.createElement('span');n.style.color='#5a6b78';n.textContent=kcnt(g.get(k));
+      lab.append(cb,t,n);bx.appendChild(lab)});
+    const r=document.createElement('div');r.style.cssText='display:flex;justify-content:flex-end;margin-top:10px';r.appendChild(mkBtn('Fertig',close));bx.appendChild(r)});
   function ui(){
     const run=playing(),mid=midPause();
     let s='Bereit',t=find(sel);
@@ -1046,13 +1073,13 @@ function bindSeek(a,seek,cur,dur,onProg){
     bStart.textContent=run||mid?'Läuft, zuerst stoppen':'▶ Start';
     bPause.disabled=!(run||mid);bPause.textContent=mid?'▶ Weiter':'❚❚ Pause';
     bStop.disabled=!(run||mid);bFade.disabled=!run||!!fading;
-    const fd=dirSel(),kitems=K.tracks.filter(x=>kdOf(x)===fd);
+    const kitems=kRender(find(cur)||find(sel));
     renderList(kind,ul,{items:kitems,isSel:t=>t.id===sel,isCur:t=>t.id===cur&&(run||mid),
       onPick:t=>{sel=t.id;if(!run&&!mid){finished=false;cur=null}ui()},
       onDbl:t=>{if(!playing()&&!midPause()){sel=t.id;start()}},
       onRemove:t=>{if(t.id===cur&&(run||mid))stop();if(sel===t.id)sel=null;if(cur===t.id)cur=null;
         URL.revokeObjectURL(t.url);K.tracks=K.tracks.filter(x=>x!==t);save(kind);ui()}});
-    $('k-count').textContent=K.tracks.length?kitems.length+(kitems.length===1?' Stück':' Stücke'):'';
+    $('k-count').textContent=K.tracks.length?kcnt(K.tracks.length):'';
   }
   function start(at){
     const t=find(sel);if(!t||playing()||midPause())return;if(at===undefined)picked=null;
@@ -1070,8 +1097,6 @@ function bindSeek(a,seek,cur,dur,onProg){
   }
   bStart.onclick=()=>start();bStop.onclick=stop;bFade.onclick=fade;
   bPause.onclick=()=>{if(playing())a.pause();else if(midPause())a.play().catch(()=>{});ui()};
-  $('k-vol').oninput=e=>{if(!fading)Mix.apply(out);try{localStorage.setItem('eis-vol-k',e.target.value)}catch(_){}};
-  try{const v=localStorage.getItem('eis-vol-k');if(v!==null){$('k-vol').value=v}}catch(_){}
   Mix.apply(out);
   a.addEventListener('ended',()=>{finished=true;upd();ui();if($('auto-pause').checked)window.beglResumeLater&&window.beglResumeLater()});
   a.addEventListener('play',ui);a.addEventListener('pause',ui);
@@ -1180,7 +1205,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   const cnt=n=>n+(n===1?' Stück':' Stücke');
   function setScope(sc){if(qScope!==sc){qScope=sc;played=new Set();hist=[]}}
   const rand=q=>q[Math.floor(Math.random()*q.length)];
-  const bv=()=>+$('b-vol').value,outB=Mix.reg(a,bv);
+  const bv=()=>1,outB=Mix.reg(a,bv);
   let byKuer=false,resumeAt=0,resumeTimer=null,tick=null;
   const RESUME_MS=10000;
   function cancelResume(){clearTimeout(resumeTimer);clearInterval(tick);resumeTimer=null;tick=null;resumeAt=0}
@@ -1296,8 +1321,6 @@ function bindSeek(a,seek,cur,dur,onProg){
   bNext.onclick=()=>{manual();next()};bPrev.onclick=()=>{manual();prev()};bStop.onclick=stop;
   $('b-shuf').onclick=()=>{shuffle=!shuffle;played=new Set(curId!==null?[curId]:[]);ui()};
   $('b-rep').onclick=()=>{repeat=!repeat;ui()};
-  $('b-vol').oninput=e=>{Mix.apply(outB);try{localStorage.setItem('eis-vol-b',e.target.value)}catch(_){}};
-  try{const v=localStorage.getItem('eis-vol-b');if(v!==null){$('b-vol').value=v}}catch(_){}
   Mix.apply(outB);
   a.addEventListener('ended',next);a.addEventListener('play',ui);a.addEventListener('pause',ui);
   B.onChange=ui;
@@ -1362,8 +1385,11 @@ function bindSeek(a,seek,cur,dur,onProg){
   async function enterFS(){try{const f=de.requestFullscreen||de.webkitRequestFullscreen;if(f)await f.call(de,{navigationUI:'hide'})}catch(e){}}
   async function exitFS(){try{const f=document.exitFullscreen||document.webkitExitFullscreen;if(f&&isFS())await f.call(document)}catch(e){}}
   let lock=null,wantWake=false;
-  async function wake(){wantWake=true;try{if(navigator.wakeLock&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}}
+  async function wake(){wantWake=true;try{if(navigator.wakeLock&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null});idleArm()}}catch(e){}}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wantWake)wake()});
+  let idleT=null;const IDLE=30000;
+  const idleArm=()=>{clearTimeout(idleT);idleT=setTimeout(()=>{try{if(lock){lock.release();lock=null}}catch(e){}},IDLE)};
+  ['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{if(wantWake&&!lock)wake();idleArm()},{passive:true,capture:true}));
   const fsb=$('fs'),sp=$('splash'),dlg=$('dlg'),bye=$('bye');
   const icon=()=>{fsb.textContent=isFS()?'⤡':'⛶'};
   ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,icon));
