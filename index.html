@@ -346,6 +346,8 @@ input[type=range]:focus-visible{outline-offset:0}
   <div class="opts" id="k-opts" hidden>
     <button class="btn small" id="k-add" type="button">+ Dateien</button>
     <button class="btn small" id="k-addf" type="button">+ Ordner</button>
+    <button class="btn small" id="k-cf" type="button">📁 Eigene Ordner</button>
+    <button class="btn small" id="k-src" type="button">Quellen prüfen</button>
     <button class="btn small" id="k-mkb" type="button">Marker bearbeiten</button>
     <button class="btn small" id="k-mkmv" type="button">Marker verschieben</button>
     <button class="btn small" id="k-clear" type="button">Liste leeren</button>
@@ -386,6 +388,7 @@ input[type=range]:focus-visible{outline-offset:0}
   <div class="opts" id="b-opts" hidden>
     <button class="btn small" id="b-add" type="button">+ Dateien</button>
     <button class="btn small" id="b-addf" type="button">+ Ordner</button>
+    <button class="btn small" id="b-cf" type="button">📁 Eigene Ordner</button>
     <button class="btn small" id="b-src" type="button">Quellen prüfen</button>
     <button class="btn small" id="b-diag" type="button">Tags prüfen</button>
     <button class="btn small" id="b-clear" type="button">Liste leeren</button>
@@ -649,7 +652,7 @@ const mkBtn=(t,fn)=>{const b=document.createElement('button');b.type='button';b.
 async function srcDialog(kind){
   const recs=(await dbAll('dirs')).filter(d=>d.kind===kind),L=()=>P[kind].tracks;
   modal((bx,close)=>{
-    const h=document.createElement('h3');h.style.margin='0 0 4px';h.textContent='Quellen der Begleitung';bx.appendChild(h);
+    const h=document.createElement('h3');h.style.margin='0 0 4px';h.textContent='Quellen – '+(kind==='kuer'?'Kür':'Begleitung');bx.appendChild(h);
     const sub=document.createElement('div');sub.style.cssText='color:#5a6b78;margin-bottom:12px';sub.textContent='Alles in der Liste stammt aus diesen Quellen.';bx.appendChild(sub);
     const rows=document.createElement('div');bx.appendChild(rows);
     const armed=(btn,label,fn)=>{let t=0;btn.onclick=()=>{if(!t){btn.textContent='Sicher? Nochmal tippen';t=setTimeout(()=>{t=0;btn.textContent=label},3000);return}clearTimeout(t);t=0;fn()}};
@@ -681,7 +684,7 @@ async function srcDialog(kind){
           drop(rec.id);try{localStorage.removeItem('eis-idx-'+rec.id)}catch(_){}
           let pm='prompt';try{pm=await rec.handle.queryPermission({mode:'read'})}catch(_){}
           if(pm!=='granted'){P[kind].onChange&&P[kind].onChange();draw();toast('Ordner nicht freigegeben – roten Knopf tippen',5000);return}
-          close();scanLazy(kind,rec)}));
+          close();scanDir(kind,rec)}));
         const rm=mkBtn('Entfernen',()=>{});armed(rm,'Entfernen',async()=>{
           drop(rec.id);await dbReq('dirs','readwrite',o=>o.delete(rec.id));try{localStorage.removeItem('eis-idx-'+rec.id)}catch(_){}
           for(let i=dirPending.length-1;i>=0;i--)if(dirPending[i].rec.id===rec.id)dirPending.splice(i,1);dirBar();
@@ -725,7 +728,7 @@ async function scanDir(kind,rec){
     if(items.length%50===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
   await walk(rec.handle,rec.name);
   let files=[],done=0,total=0,first=true;
-  const one=async it=>{try{const f=await it.h.getFile();f._dir=rec.id;f._n=it.h.name;f._rel=it.rel;
+  const one=async it=>{try{const f=await it.h.getFile();f._dir=rec.id;f._n=it.h.name;f._rel=it.rel;f._path=it.rel;
       {const m=await readTags(f);const bn=betterName(it.h.name.replace(/\.[^.]+$/,''),m);if(bn){f._title=bn;f._rel=relWith(it.rel,bn)}}
       files.push(f);total++}catch(e){}
     done++};
@@ -782,7 +785,7 @@ async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)
 function makeTrack(file,rel,name,folder){
   rel=rel||file._rel||file.webkitRelativePath||file.name;
   const parts=rel.split('/');
-  return{id:++uid,name:name||file._title||(file._n||file.name).replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir};
+  return{id:++uid,name:name||file._title||(file._n||file.name).replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir,path:file._path};
 }
 async function collect(dt){
   const out=[],items=[...(dt.items||[])];
@@ -837,6 +840,38 @@ function renderList(kind,ul,{isSel,isCur,onPick,onDbl,onRemove,items,groupOf}){
     ul.appendChild(li);
   });
 }
+const TARGET={kuer:null,begl:null},CF={kuer:[],begl:[]};
+['kuer','begl'].forEach(k=>{try{CF[k]=JSON.parse(localStorage.getItem('eis-cf-'+k)||'[]')}catch(_){}});
+const saveCF=k=>{try{localStorage.setItem('eis-cf-'+k,JSON.stringify(CF[k]))}catch(_){}};
+function folderDialog(kind){
+  const pre=kind==='kuer'?'k':'b',L=()=>P[kind].tracks;
+  modal((bx,close)=>{
+    const h=document.createElement('h3');h.style.margin='0 0 4px';h.textContent='Eigene Ordner – '+(kind==='kuer'?'Kür':'Begleitung');bx.appendChild(h);
+    const sub=document.createElement('div');sub.style.cssText='color:#5a6b78;margin-bottom:12px';sub.textContent='Hier legst Du Ordner an und lädst einzelne MP3 hinein. Die Dateien werden in der App gespeichert und bleiben dort, auch ohne Internet und ohne Ordnerfreigabe.';bx.appendChild(sub);
+    const rows=document.createElement('div');bx.appendChild(rows);
+    const armed=(btn,label,fn)=>{let t=0;btn.onclick=()=>{if(!t){btn.textContent='Sicher? Nochmal tippen';t=setTimeout(()=>{t=0;btn.textContent=label},3000);return}clearTimeout(t);t=0;fn()}};
+    const inF=n=>L().filter(t=>!t.dirId&&t.rel.startsWith(n+'/'));
+    function draw(){
+      rows.textContent='';
+      if(!CF[kind].length){const d=document.createElement('div');d.style.cssText='color:#5a6b78;margin-bottom:10px';d.textContent='Noch kein eigener Ordner angelegt.';rows.appendChild(d)}
+      CF[kind].forEach(name=>{
+        const n=inF(name).length,r=document.createElement('div');r.style.cssText='border:1px solid #d5dee6;border-radius:10px;padding:12px;margin-bottom:10px';
+        const a=document.createElement('div');a.innerHTML='<b></b> · '+n+' Stück'+(n===1?'':'e');a.firstChild.textContent='📁 '+name;r.appendChild(a);
+        const bt=document.createElement('div');bt.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+        bt.appendChild(mkBtn('+ MP3 hinzufügen',()=>{TARGET[kind]=name;close();$(pre+'-files').click()}));
+        const rm=mkBtn('Ordner löschen',()=>{});armed(rm,'Ordner löschen',()=>{
+          const l=L();for(let i=l.length-1;i>=0;i--)if(!l[i].dirId&&l[i].rel.startsWith(name+'/')){try{URL.revokeObjectURL(l[i].url)}catch(_){}l.splice(i,1)}
+          CF[kind]=CF[kind].filter(x=>x!==name);saveCF(kind);save(kind);P[kind].onChange&&P[kind].onChange();draw()});
+        bt.appendChild(rm);r.appendChild(bt);rows.appendChild(r)});
+    }
+    draw();
+    const nw=document.createElement('div');nw.style.cssText='display:flex;gap:8px;margin-top:6px';
+    const inp=document.createElement('input');inp.type='text';inp.maxLength=40;inp.placeholder='Name des neuen Ordners, z. B. Schaulaufen';inp.style.cssText='flex:1;min-width:0;min-height:48px;border:1px solid #b9c7d2;border-radius:8px;padding:0 12px;font-size:17px;font-family:inherit';
+    const add=()=>{const v=inp.value.trim().replace(/[\/]/g,'-');if(!v)return;if(CF[kind].some(x=>x.toLowerCase()===v.toLowerCase())){toast('Den Ordner gibt es schon',3000);return}
+      CF[kind].push(v);CF[kind].sort((x,y)=>x.localeCompare(y,'de'));saveCF(kind);inp.value='';P[kind].onChange&&P[kind].onChange();draw()};
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')add()});
+    nw.appendChild(inp);nw.appendChild(mkBtn('Anlegen',add));bx.appendChild(nw);
+    const r=document.createElement('div');r.style.cssText='display:flex;justify-content:flex-end;margin-top:14px';r.appendChild(mkBtn('Schliessen',close));bx.appendChild(r)})}
 function wirePanel(kind,pre){
   const pn=$('p-'+kind),ob=$(pre+'-optb'),op=$(pre+'-opts');let ot=null;
   function setOpen(o){op.hidden=!o;ob.setAttribute('aria-expanded',o);ob.classList.toggle('on',o);clearTimeout(ot);if(o)ot=setTimeout(()=>setOpen(false),15000)}
@@ -844,7 +879,11 @@ function wirePanel(kind,pre){
   op.addEventListener('pointerdown',()=>{if(!op.hidden){clearTimeout(ot);ot=setTimeout(()=>setOpen(false),15000)}});
   $(pre+'-add').onclick=()=>{$(pre+'-files').click();setOpen(false)};
   $(pre+'-addf').onclick=()=>{setOpen(false);if(DIRS)pickDir(kind);else $(pre+'-folder').click()};
-  for(const id of ['-files','-folder'])$(pre+id).onchange=e=>{addFiles(kind,e.target.files);e.target.value=''};
+  for(const id of ['-files','-folder'])$(pre+id).onchange=e=>{
+    const tg=id==='-files'?TARGET[kind]:null;TARGET[kind]=null;const fl=[...e.target.files];e.target.value='';
+    if(tg){fl.forEach(f=>{f._rel=tg+'/'+f.name});const before=P[kind].tracks.length;addFiles(kind,fl);const n=P[kind].tracks.length-before;toast(n+' Stück'+(n===1?'':'e')+' in «'+tg+'» gespeichert'+(fl.length>n?' ('+(fl.length-n)+' schon vorhanden oder keine Audio-Dateien)':''),5000)}
+    else addFiles(kind,fl)};
+  if($(pre+'-cf'))$(pre+'-cf').onclick=()=>{setOpen(false);folderDialog(kind)};
   pn.addEventListener('dragover',e=>{e.preventDefault();if(!op.hidden)pn.classList.add('drag')});
   pn.addEventListener('dragleave',e=>{if(!pn.contains(e.relatedTarget))pn.classList.remove('drag')});
   pn.addEventListener('drop',async e=>{e.preventDefault();pn.classList.remove('drag');if(op.hidden)return;addFiles(kind,await collect(e.dataTransfer));setOpen(false)});
@@ -985,10 +1024,10 @@ function bindSeek(a,seek,cur,dur,onProg){
   const kdLab=k=>k==='*'?'Alle Ordner':(k?k.split('/').pop():'Einzeldateien');
   let kmulti=false;
   function dirSel(){
-    const d=$('k-dir'),g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});
+    const d=$('k-dir'),g=new Map();K.tracks.forEach(t=>{const k=kdOf(t);g.set(k,(g.get(k)||0)+1)});CF.kuer.forEach(n=>{if(!g.has(n))g.set(n,0)});
     const keys=[...g.keys()].sort((x,y)=>kdLab(x).localeCompare(kdLab(y),'de',{numeric:true}));
     fdir=g.has(wantK)?wantK:(keys.length?keys[0]:'*');
-    kmulti=false;d.hidden=!K.tracks.length;
+    kmulti=false;d.hidden=!K.tracks.length&&!CF.kuer.length;
     const sig=keys.map(k=>k+'#'+g.get(k)).join('|')+'@'+fdir;
     if(d.dataset.sig!==sig){d.dataset.sig=sig;d.textContent='';
       const add=(k,n)=>{const o=document.createElement('option');o.value=k;o.textContent=kdLab(k)+' ('+n+')';d.appendChild(o)};
