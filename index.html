@@ -1466,8 +1466,9 @@ document.querySelectorAll('input[type=range]').forEach(paint);
   const mark=()=>{const i=Math.round(g.scrollLeft/Math.max(1,g.clientWidth));tabs.forEach((b,k)=>b.classList.toggle('on',k===i))};
   g.addEventListener('scroll',()=>{clearTimeout(g._t);g._t=setTimeout(mark,60)},{passive:true});
   tabs.forEach((b,k)=>b.onclick=()=>{g.scrollTo({left:k*g.clientWidth,behavior:'smooth'})});
-  /* Beim Kür-Start zur Kür springen, damit man sieht, was läuft (nur Handy) */
 })();
+/* Querformat nur auf dem Tablet erzwingen; auf dem Handy bleibt die Ausrichtung frei */
+(function(){try{const short=Math.min(screen.width,screen.height);if(short>=600&&screen.orientation&&screen.orientation.lock){const lk=()=>screen.orientation.lock('landscape').catch(()=>{});lk();document.addEventListener('fullscreenchange',lk)}}catch(_){}})();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(_){}}
 (function(){
   const tr=$('m-track'),cv=document.createElement('canvas');cv.className='m-meter';cv.setAttribute('aria-hidden','true');tr.insertBefore(cv,tr.firstChild);
