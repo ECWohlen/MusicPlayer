@@ -145,6 +145,27 @@ button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid va
   .m-tick{display:none}
 }
 
+/* Handy: zwei Seiten zum Wischen, Master-Regler bleibt unten fest */
+.swtabs{display:none}
+@media (max-width:640px){
+  body{overflow:hidden}
+  .swtabs{display:flex;gap:8px;padding:6px 12px 0}
+  .swtabs button{flex:1;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--row);font-family:var(--display);font-weight:700;font-size:18px;color:var(--ink)}
+  .swtabs button.on{border-color:var(--acc);background:var(--soft)}
+  .grid{display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:0;padding:8px 0 96px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
+  .grid::-webkit-scrollbar{display:none}
+  .grid>.panel{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;margin:0 8px;max-width:calc(100% - 16px);box-sizing:border-box;height:100%}
+  .begl .head{flex-wrap:wrap}.begl .head .ht{flex:1}.begl .head .srch{order:3;flex:1 1 100%}
+  .kuer .head{flex-wrap:wrap}.kuer .head .ht{flex:1}.kuer .head .ktiles{order:3;flex:1 1 100%}
+  .grid>.panel>*{flex-shrink:0}
+  .grid>.panel .list{min-height:220px}
+  .top{padding:6px 12px;gap:4px 10px}
+  .top .brand{min-width:0;flex-wrap:nowrap}
+  .top h1{font-size:17px;line-height:1.1}
+  .cd{width:56px;height:56px}.cd .num{font-size:24px}.cd .cap{display:none}
+  .top .opt{font-size:12px;line-height:1.25}
+  .grid>.master{position:fixed;left:0;right:0;bottom:0;z-index:20;padding-bottom:calc(8px + env(safe-area-inset-bottom));border-radius:0}
+}
 [hidden]{display:none!important}
 .vhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .vhead strong{font-family:var(--display);font-size:22px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
@@ -353,7 +374,8 @@ input[type=range]:focus-visible{outline-offset:0}
     <button class="btn main" id="bye-restart" type="button">Neu starten</button>
   </div>
 </div>
-<main class="grid">
+<nav class="swtabs" id="swtabs" aria-label="Seite wählen"><button type="button" data-p="p-kuer" class="on">Kür</button><button type="button" data-p="p-begl">Begleitung</button></nav>
+<main class="grid" id="grid">
 <section class="panel kuer" id="p-kuer" aria-label="Kürmusik">
   <div class="head"><div class="ht"><h2>Kür</h2><span class="sub">Ein Stück pro Start, dann Stopp</span></div><div class="ktiles" id="k-tiles" role="tablist" aria-label="Kür-Ordner"></div><button class="btn small" id="k-optb" type="button" aria-expanded="false" aria-controls="k-opts">⚙ Optionen</button></div>
   <div class="opts" id="k-opts" hidden>
@@ -436,7 +458,14 @@ input[type=range]:focus-visible{outline-offset:0}
 <div class="foot">Dateien und Ordner lassen sich unter «Optionen» in jeder Kachel hinzufügen, mehrfach und aus verschiedenen Ordnern. Die Listen bleiben in diesem Browser gespeichert.</div>
 
 <script>
-const AUD=/\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
+const AUD=/\.(mp3|mp2|m4a|m4b|mp4|aac|wav|ogg|oga|opus|flac|weba|webm|mka|3gp|amr)$/i;
+/* Dateien ohne Endung (z. B. „03._Name_KP_26-27“): am Inhalt als Audio erkennen */
+const hasExt=n=>/\.[A-Za-z0-9]{1,5}$/.test(n);
+async function sniffAudio(f){
+  try{const b=new Uint8Array(await f.slice(0,16).arrayBuffer());if(b.length<4)return false;
+    const t=(o,x)=>[...x].every((c,i)=>b[o+i]===c.charCodeAt(0));
+    return t(0,'ID3')||(b[0]===0xFF&&(b[1]&0xE0)===0xE0)||(t(0,'RIFF')&&t(8,'WAVE'))||t(0,'OggS')||t(0,'fLaC')||t(4,'ftyp')||t(0,'FORM')}catch(_){return false}}
+const sniffH=async h=>{try{return await sniffAudio(await h.getFile())}catch(_){return false}};
 const $=id=>document.getElementById(id);
 function paint(r){const mn=+r.min||0,mx=+r.max||100;r.style.setProperty('--p',((+r.value-mn)/(mx-mn)*100)+'%')}
 document.addEventListener('input',e=>{if(e.target.type==='range')paint(e.target)},true);
@@ -507,7 +536,7 @@ function dirBar(){let b=document.getElementById('dirbar');
     b.onclick=()=>{if(dirFail){const e=dirPending[0];if(e)pickDir(e.kind,e.rec)}else window.grantDirs()};document.body.appendChild(b)}
   b.style.display='block';
   b.textContent=dirFail?'📂 Ordner neu wählen: '+dirPending[0].rec.name:'🔒 Musikordner freigeben ('+dirPending.length+')'}
-const cryptic=n=>{const b=String(n).replace(/\.[^.]+$/,'');return /^(msf:|raw:|document:)?\d{4,}$/i.test(b)||/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b)||/^[0-9a-z_\-]{20,}$/i.test(b)&&!/\s/.test(b)&&/\d/.test(b)&&!/[aeiou]{2}/i.test(b)};
+const cryptic=n=>{const b=String(n).replace(AUD,'');return /^(msf:|raw:|document:)?\d{4,}$/i.test(b)||/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b)||/^[0-9a-z_\-]{20,}$/i.test(b)&&!/\s/.test(b)&&/\d/.test(b)&&!/[aeiou]{2}/i.test(b)};
 async function id3(file){
   try{
     const h=new Uint8Array(await file.slice(0,10).arrayBuffer());
@@ -590,17 +619,17 @@ async function metaRun(kind){
 }
 /* ---------- Schnellstart: Index-Cache + Dateien erst beim Abspielen öffnen (Begleitung) ---------- */
 const DIRREC={},LOADED=[];
-const lazyTrack=(rec,path,size,name,meta,rel)=>{const base=path.split('/').pop().replace(/\.[^.]+$/,'');const r=rel||path,pp=r.split('/');
+const lazyTrack=(rec,path,size,name,meta,rel)=>{const base=path.split('/').pop().replace(AUD,'');const r=rel||path,pp=r.split('/');
   return{id:++uid,name:name||base,folder:pp.length>1?pp[pp.length-2]:'',rel:r,path,size:size||0,meta:meta===0?{}:(meta||null),dirId:rec.id,lazy:true}};
 function saveIdx(rec){try{
-  const f=P.begl.tracks.filter(t=>t.dirId===rec.id&&t.size).map(t=>{const base=t.path.split('/').pop().replace(/\.[^.]+$/,'');
+  const f=P.begl.tracks.filter(t=>t.dirId===rec.id&&t.size).map(t=>{const base=t.path.split('/').pop().replace(AUD,'');
     return[t.path,t.size,t.name!==base?t.name:null,t.meta?(Object.keys(t.meta).length?t.meta:0):null,t.rel!==t.path?t.rel:null]});
   localStorage.setItem('eis-idx-'+rec.id,JSON.stringify({v:1,f}))}catch(e){}}
 function showCached(kind,rec){
   DIRREC[rec.id]=rec;const list=P[kind].tracks;if(list.some(t=>t.dirId===rec.id))return 0;
   let c=null;try{c=JSON.parse(localStorage.getItem('eis-idx-'+rec.id)||'null')}catch(_){}
   if(!c||!c.f||!c.f.length)return 0;
-  const ts=c.f.map(([p,sz,n,m,r])=>{const t=lazyTrack(rec,p,sz,n,m,r);const bn=t.meta&&betterName(p.split('/').pop().replace(/\.[^.]+$/,''),t.meta);if(bn){t.name=bn;t.rel=relWith(p,bn)}return t});
+  const ts=c.f.map(([p,sz,n,m,r])=>{const t=lazyTrack(rec,p,sz,n,m,r);const bn=t.meta&&betterName(p.split('/').pop().replace(AUD,''),t.meta);if(bn){t.name=bn;t.rel=relWith(p,bn)}return t});
   list.push(...ts);list.sort((a,b)=>COL.compare(a.rel,b.rel));
   P[kind].onChange&&P[kind].onChange();return ts.length}
 async function ensureFile(t){
@@ -620,7 +649,7 @@ async function scanLazy(kind,rec){
   DIRREC[rec.id]=rec;showCached(kind,rec);
   const list=P[kind].tracks,items=[];
   async function walk(dir,path){for await(const [n,h] of dir.entries()){
-    if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n))items.push({h,rel:path+'/'+n});
+    if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n)||(!hasExt(n)&&await sniffH(h)))items.push({h,rel:path+'/'+n});
     if(items.length%100===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
   await walk(rec.handle,rec.name);
   const seen=new Set(items.map(i=>i.rel)),have=new Map();
@@ -633,7 +662,7 @@ async function scanLazy(kind,rec){
   if(!nt.length){saveIdx(rec);toast(have.size-gone+' Stücke aus „'+rec.name+'“ bereit'+(gone?' ('+gone+' entfernt)':''),3000);return}
   let done=0;
   const fill=async t=>{try{const f=await t._h0.getFile();t.size=f.size;const m=await readTags(f);t.meta=m;t._h=null;
-      const bn=betterName(t._h0.name.replace(/\.[^.]+$/,''),m);if(bn){t.name=bn;t.rel=relWith(t.path,bn);t.folder=t.folder}}catch(e){}
+      const bn=betterName(t._h0.name.replace(AUD,''),m);if(bn){t.name=bn;t.rel=relWith(t.path,bn);t.folder=t.folder}}catch(e){}
     t._h0=null;done++};
   for(let i=0;i<nt.length;i+=8){
     await Promise.all(nt.slice(i,i+8).map(fill));
@@ -647,7 +676,7 @@ async function rereadTags(kind){
   const L=P[kind].tracks.slice();MC={};try{localStorage.removeItem('eis-meta')}catch(_){}
   L.forEach(t=>{t.meta=null;t._h=null});let done=0;const recs=new Set();
   const one=async t=>{try{const f=await ensureFile(t);const m=await readTags(f);t.meta=m;t._h=null;
-      const base=t.path?t.path.split('/').pop().replace(/\.[^.]+$/,''):t.name;const bn=betterName(base,m);
+      const base=t.path?t.path.split('/').pop().replace(AUD,''):t.name;const bn=betterName(base,m);
       if(t.path){t.name=bn||base;t.rel=bn?relWith(t.path,bn):t.path}else if(bn)t.name=bn;
       if(t.dirId)recs.add(t.dirId)}catch(e){}done++};
   for(let i=0;i<L.length;i+=6){await Promise.all(L.slice(i,i+6).map(one));
@@ -681,7 +710,7 @@ async function srcDialog(kind){
           out.textContent='Prüfe …';let pm='prompt';try{pm=await rec.handle.queryPermission({mode:'read'})}catch(_){}
           if(pm!=='granted'){out.textContent='Ordner ist nicht freigegeben. Bitte zuerst den roten Knopf oben tippen.';return}
           const aud=new Set(),oth={};let dirs=0;
-          const walk=async(d,pa)=>{for await(const [n,hd] of d.entries()){if(hd.kind==='directory'){dirs++;await walk(hd,pa+'/'+n)}else if(AUD.test(n))aud.add(pa+'/'+n);else{const e=(n.match(/\.([^.]+)$/)||[0,'ohne Endung'])[1].toLowerCase();oth[e]=(oth[e]||0)+1}}};
+          const walk=async(d,pa)=>{for await(const [n,hd] of d.entries()){if(hd.kind==='directory'){dirs++;await walk(hd,pa+'/'+n)}else if(AUD.test(n)||(!hasExt(n)&&await sniffH(hd)))aud.add(pa+'/'+n);else{const e=(n.match(/\.([^.]+)$/)||[0,'ohne Endung'])[1].toLowerCase();oth[e]=(oth[e]||0)+1}}};
           try{await walk(rec.handle,rec.name)}catch(e){out.textContent='Fehler beim Lesen: '+(e&&e.message||e);return}
           const have=new Set(mine.map(t=>t.path)),missing=[...aud].filter(x=>!have.has(x)),extra=mine.filter(t=>!aud.has(t.path));
           const ot=Object.entries(oth).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>k+' '+v).join(', ');
@@ -735,12 +764,12 @@ async function scanDir(kind,rec){
   if(kind==='begl')return scanLazy(kind,rec);
   const items=[];
   async function walk(dir,path){for await(const [n,h] of dir.entries()){
-    if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n))items.push({h,rel:path+'/'+n});
+    if(h.kind==='directory')await walk(h,path+'/'+n);else if(AUD.test(n)||(!hasExt(n)&&await sniffH(h)))items.push({h,rel:path+'/'+n});
     if(items.length%50===0)toast('Ordner „'+rec.name+'“ wird durchsucht … '+items.length,0)}}
   await walk(rec.handle,rec.name);
   let files=[],done=0,total=0,first=true;
   const one=async it=>{try{const f=await it.h.getFile();f._dir=rec.id;f._n=it.h.name;f._rel=it.rel;f._path=it.rel;
-      {const m=await readTags(f);const bn=betterName(it.h.name.replace(/\.[^.]+$/,''),m);if(bn){f._title=bn;f._rel=relWith(it.rel,bn)}}
+      {const m=await readTags(f);const bn=betterName(it.h.name.replace(AUD,''),m);if(bn){f._title=bn;f._rel=relWith(it.rel,bn)}}
       files.push(f);total++}catch(e){}
     done++};
   const flush=()=>{if(files.length){addFiles(kind,files,true);files=[]}};
@@ -796,7 +825,7 @@ async function clearDirs(kind){const all=await dbAll('dirs');for(const d of all)
 function makeTrack(file,rel,name,folder){
   rel=rel||file._rel||file.webkitRelativePath||file.name;
   const parts=rel.split('/');
-  return{id:++uid,name:name||file._title||(file._n||file.name).replace(/\.[^.]+$/,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir,path:file._path};
+  return{id:++uid,name:name||file._title||(file._n||file.name).replace(AUD,''),folder:folder!==undefined?folder:(parts.length>1?parts[parts.length-2]:''),rel,file,url:URL.createObjectURL(file),dirId:file._dir,path:file._path};
 }
 async function collect(dt){
   const out=[],items=[...(dt.items||[])];
@@ -811,11 +840,17 @@ async function collect(dt){
 }
 const COL=new Intl.Collator('de',{numeric:true});
 const IS_ANDROID=/Android/i.test(navigator.userAgent||'');
-function addFiles(kind,files,sortAll){
+async function addFiles(kind,files,sortAll){
+  const arr=[...files];
+  if(arr.some(f=>!AUD.test(f._n||f.name)&&!(f.type||'').startsWith('audio/')&&!hasExt(f._n||f.name))){
+    for(const f of arr)if(!AUD.test(f._n||f.name)&&!(f.type||'').startsWith('audio/')&&!hasExt(f._n||f.name)&&await sniffAudio(f))f._aud=true;
+    files=arr}
+  return addFiles0(kind,files,sortAll)}
+function addFiles0(kind,files,sortAll){
   if(!sortAll&&files&&files.length>50)toast(files.length+' Dateien werden gelesen …',2500);
   const list=P[kind].tracks;
   const have=new Set(list.map(t=>t.rel+'|'+(t.file?t.file.size:t.size)));
-  const fresh=[...files].filter(f=>AUD.test(f._n||f.name)||(f.type||'').startsWith('audio/'))
+  const fresh=[...files].filter(f=>AUD.test(f._n||f.name)||f._aud||(f.type||'').startsWith('audio/'))
     .map(f=>makeTrack(f)).filter(t=>!have.has(t.rel+'|'+t.file.size))
     .sort((a,b)=>COL.compare(a.rel,b.rel));
   if(kind==='begl'&&IS_ANDROID&&fresh.length&&fresh.every(t=>!t.folder)){
@@ -890,9 +925,9 @@ function wirePanel(kind,pre){
   op.addEventListener('pointerdown',()=>{if(!op.hidden){clearTimeout(ot);ot=setTimeout(()=>setOpen(false),15000)}});
   $(pre+'-add').onclick=()=>{$(pre+'-files').click();setOpen(false)};
   $(pre+'-addf').onclick=()=>{setOpen(false);if(DIRS)pickDir(kind);else $(pre+'-folder').click()};
-  for(const id of ['-files','-folder'])$(pre+id).onchange=e=>{
+  for(const id of ['-files','-folder'])$(pre+id).onchange=async e=>{
     const tg=id==='-files'?TARGET[kind]:null;TARGET[kind]=null;const fl=[...e.target.files];e.target.value='';
-    if(tg){fl.forEach(f=>{f._rel=tg+'/'+f.name});const before=P[kind].tracks.length;addFiles(kind,fl);const n=P[kind].tracks.length-before;toast(n+' Stück'+(n===1?'':'e')+' in «'+tg+'» gespeichert'+(fl.length>n?' ('+(fl.length-n)+' schon vorhanden oder keine Audio-Dateien)':''),5000)}
+    if(tg){fl.forEach(f=>{f._rel=tg+'/'+f.name});const before=P[kind].tracks.length;await addFiles(kind,fl);const n=P[kind].tracks.length-before;toast(n+' Stück'+(n===1?'':'e')+' in «'+tg+'» gespeichert'+(fl.length>n?' ('+(fl.length-n)+' schon vorhanden oder keine Audio-Dateien)':''),5000)}
     else addFiles(kind,fl)};
   if($(pre+'-cf'))$(pre+'-cf').onclick=()=>{setOpen(false);folderDialog(kind)};
   pn.addEventListener('dragover',e=>{e.preventDefault();if(!op.hidden)pn.classList.add('drag')});
@@ -1083,11 +1118,12 @@ function bindSeek(a,seek,cur,dur,onProg){
       onRemove:t=>{if(t.id===cur&&(run||mid))stop();if(sel===t.id)sel=null;if(cur===t.id)cur=null;
         URL.revokeObjectURL(t.url);K.tracks=K.tracks.filter(x=>x!==t);save(kind);ui()}});
     $('k-count').textContent=K.tracks.length?kcnt(K.tracks.length):'';
+    window.beglRefresh&&window.beglRefresh();
   }
   function start(at){
     const t=find(sel);if(!t||playing()||midPause())return;if(at===undefined)picked=null;
     window.beglCancelResume&&window.beglCancelResume();
-    if($('auto-pause').checked)window.pauseBegl&&window.pauseBegl();
+    window.pauseBegl&&window.pauseBegl();
     clearInterval(fading);fading=null;out.hold=false;Mix.apply(out);
     a.src=t.url;cur=t.id;finished=false;a.currentTime=0;
     if(at>0)a.addEventListener('loadedmetadata',()=>{a.currentTime=at},{once:true});
@@ -1102,7 +1138,8 @@ function bindSeek(a,seek,cur,dur,onProg){
   bPause.onclick=()=>{if(playing())a.pause();else if(midPause())a.play().catch(()=>{});ui()};
   Mix.apply(out);
   a.addEventListener('ended',()=>{finished=true;upd();ui();if($('auto-pause').checked)window.beglResumeLater&&window.beglResumeLater()});
-  a.addEventListener('play',ui);a.addEventListener('pause',ui);
+  a.addEventListener('play',()=>{window.beglCancelResume&&window.beglCancelResume();window.pauseBegl&&window.pauseBegl();ui()});a.addEventListener('pause',ui);
+  window.kuerBusy=()=>playing();
   K.onChange=ui;
   K.clear=()=>{clearDirs(kind);stop();K.tracks.forEach(t=>URL.revokeObjectURL(t.url));K.tracks=[];sel=null;save(kind);ui()};
   window.pauseKuer=()=>{if(playing())a.pause()};
@@ -1219,13 +1256,15 @@ function bindSeek(a,seek,cur,dur,onProg){
   const upd=bindSeek(a,$('b-seek'),$('b-cur'),$('b-dur'),f=>wb.progress(curId!==null?f:0));
   const idx=()=>queue().findIndex(t=>t.id===curId);
   const running=()=>curId!==null&&!a.paused&&!a.ended;
+  const kLock=()=>!!(window.kuerBusy&&window.kuerBusy());
+  const kBlock=()=>{if(kLock()){toast('Kür läuft – Begleitung erst nach Ende oder Stopp der Kür',3500);return true}return false};
   function ui(){
     const run=running(),has=B.tracks.length>0,t=B.tracks.find(x=>x.id===curId);
-    stT.textContent=run?'Läuft':(resumeAt?'Pausiert, weiter in '+Math.max(1,Math.ceil((resumeAt-Date.now())/1000))+' s':(byKuer?'Pausiert wegen Kür':(curId!==null&&a.currentTime>0?'Pausiert':'Bereit')));st.classList.toggle('run',run);
+    stT.textContent=run?'Läuft':(resumeAt?'Pausiert, weiter in '+Math.max(1,Math.ceil((resumeAt-Date.now())/1000))+' s':(byKuer?'Pausiert wegen Kür':(kLock()?'Gesperrt: Kür läuft':(curId!==null&&a.currentTime>0?'Pausiert':'Bereit'))));st.classList.toggle('run',run);
     title.textContent=t?t.name:'Liste füllen und Wiedergabe starten';
     wb.show(t);wb.progress(curId!==null&&a.duration?a.currentTime/a.duration:0);
-    bPlay.disabled=!has;bPlay.textContent=run?'❚❚ Pause':'▶ Abspielen';
-    bPrev.disabled=!has;bNext.disabled=!has;bStop.disabled=curId===null;
+    bPlay.disabled=!has||(kLock()&&!run);bPlay.textContent=run?'❚❚ Pause':'▶ Abspielen';
+    bPrev.disabled=!has||kLock();bNext.disabled=!has||kLock();bStop.disabled=curId===null;
     $('b-shuf').textContent='Shuffle: '+(shuffle?'an':'aus');$('b-shuf').classList.toggle('on',shuffle);$('b-shuf').setAttribute('aria-pressed',shuffle);
     $('b-rep').textContent='Wiederholen: '+(repeat?'an':'aus');$('b-rep').classList.toggle('on',repeat);$('b-rep').setAttribute('aria-pressed',repeat);
     if(wantV!==null&&view===null&&!q&&(wantV==='*'?B.tracks.length>1:B.tracks.some(x=>inScope(x,wantV)))){view=wantV;wantV=null}
@@ -1287,6 +1326,7 @@ function bindSeek(a,seek,cur,dur,onProg){
   })();
   $('b-qplay').onclick=()=>{manual();setScope(cv());startQueue()};
   function go(id,fromHist){
+    if(kBlock())return;
     manual();
     const t=B.tracks.find(x=>x.id===id);if(!t)return;
     if(!fromHist&&curId!==null&&curId!==id)hist.push(curId);
@@ -1315,22 +1355,23 @@ function bindSeek(a,seek,cur,dur,onProg){
   }
   function stop(){manual();a.pause();a.currentTime=0;curId=null;played=new Set();hist=[];upd();ui()}
   bPlay.onclick=()=>{
+    if(!running()&&kBlock())return;
     manual();
     if(running()){a.pause();ui();return}
     if(curId!==null){a.play().catch(()=>{});ui();return}
     if(!B.tracks.length)return;
     setScope(cv()===null?'*':cv());startQueue();
   };
-  bNext.onclick=()=>{manual();next()};bPrev.onclick=()=>{manual();prev()};bStop.onclick=stop;
+  bNext.onclick=()=>{if(kBlock())return;manual();next()};bPrev.onclick=()=>{if(kBlock())return;manual();prev()};bStop.onclick=stop;
   $('b-shuf').onclick=()=>{shuffle=!shuffle;played=new Set(curId!==null?[curId]:[]);ui()};
   $('b-rep').onclick=()=>{repeat=!repeat;ui()};
   Mix.apply(outB);
   a.addEventListener('ended',next);a.addEventListener('play',ui);a.addEventListener('pause',ui);
-  B.onChange=ui;
+  B.onChange=ui;window.beglRefresh=ui;
   B.clear=()=>{clearDirs(kind);stop();B.tracks.forEach(t=>URL.revokeObjectURL(t.url));B.tracks=[];view=null;save(kind);ui()};
   window.pauseBegl=()=>{cancelResume();if(running()){a.pause();byKuer=true;ui()}};
   function fire(){
-    cancelResume();byKuer=false;
+    cancelResume();if(kBlock())return;byKuer=false;
     if(curId!==null&&a.paused){a.play().catch(()=>{})}
     else if(curId===null&&B.tracks.length){setScope(cv()===null?'*':cv());startQueue()}
     ui();
@@ -1421,6 +1462,12 @@ function bindSeek(a,seek,cur,dur,onProg){
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.hidden)dlg.hidden=true});
 })();
 document.querySelectorAll('input[type=range]').forEach(paint);
+(function(){const g=document.getElementById('grid'),tabs=[...document.querySelectorAll('#swtabs button')];
+  const mark=()=>{const i=Math.round(g.scrollLeft/Math.max(1,g.clientWidth));tabs.forEach((b,k)=>b.classList.toggle('on',k===i))};
+  g.addEventListener('scroll',()=>{clearTimeout(g._t);g._t=setTimeout(mark,60)},{passive:true});
+  tabs.forEach((b,k)=>b.onclick=()=>{g.scrollTo({left:k*g.clientWidth,behavior:'smooth'})});
+  /* Beim Kür-Start zur Kür springen, damit man sieht, was läuft (nur Handy) */
+})();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(_){}}
 (function(){
   const tr=$('m-track'),cv=document.createElement('canvas');cv.className='m-meter';cv.setAttribute('aria-hidden','true');tr.insertBefore(cv,tr.firstChild);
