@@ -152,13 +152,26 @@ button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid va
   .swtabs{display:flex;gap:8px;padding:6px 12px 0}
   .swtabs button{flex:1;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--row);font-family:var(--display);font-weight:700;font-size:18px;color:var(--ink)}
   .swtabs button.on{border-color:var(--acc);background:var(--soft)}
-  .grid{display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:0;padding:8px 0 96px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
+  .grid{display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:0;padding:8px 0 88px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
   .grid::-webkit-scrollbar{display:none}
-  .grid>.panel{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;margin:0 8px;max-width:calc(100% - 16px);box-sizing:border-box;height:100%}
+  .grid>.panel{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;margin:0 8px;max-width:calc(100% - 16px);box-sizing:border-box}
   .begl .head{flex-wrap:wrap}.begl .head .ht{flex:1}.begl .head .srch{order:3;flex:1 1 100%}
   .kuer .head{flex-wrap:wrap}.kuer .head .ht{flex:1}.kuer .head .ktiles{order:3;flex:1 1 100%}
+  .foot{display:none}
+  .grid{padding-bottom:84px}
   .grid>.panel>*{flex-shrink:0}
-  .grid>.panel .list{min-height:220px}
+  .grid>.panel{overflow:hidden;padding:10px;gap:8px}
+  .grid>.panel .list{flex:1 1 0;min-height:120px}
+  .grid>.panel .tiles{flex:1 1 0;min-height:120px}
+  .grid>.panel .now{padding:6px 10px;gap:2px}
+  .grid>.panel .state{font-size:11px}
+  .grid>.panel .title{font-size:18px;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .grid>.panel .bar{font-size:12px;gap:6px}.grid>.panel .bar input{height:20px}
+  .grid>.panel .ctl{flex-wrap:wrap;gap:6px}
+  .grid>.panel .ctl .btn{min-height:46px;font-size:14px;padding:0 8px;flex:0 0 auto}
+  .grid>.panel .ctl .btn.main{flex:1 1 0;min-width:0;font-size:16px;min-height:46px}
+  #b-prev,#b-next{min-width:44px;padding:0}
+  #b-shuf,#b-rep{flex:1 1 calc(50% - 6px)!important;min-height:38px!important}
   .top{padding:6px 12px;gap:4px 10px}
   .top .brand{min-width:0;flex-wrap:nowrap}
   .top h1{font-size:17px;line-height:1.1}
